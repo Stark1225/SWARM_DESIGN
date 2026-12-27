@@ -1,6 +1,6 @@
 {
   "name": "swarm-remote-computer-use",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,10 @@
     "windows": ".build/rcu-driver windows",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
+    "counter": "node --env-file-if-exists=.local/host.env examples/two-turn.mjs",
     "smoke": "node --env-file-if-exists=.local/host.env examples/smoke.mjs",
+    "test:resume": "npm run build && RCU_DIALOGUE=scripted node --test test/cli-resume.integration.ts",
+    "test:dialogue": "npm run build && RCU_DIALOGUE=chatgpt node --test test/cli-resume.integration.ts",
     "test:codex": "npm run build && node --test test/codex.integration.ts",
     "test:combined": "RCU_TEST_CODEX=1 npm run test:window",
     "test:window": "npm run build && sh scripts/build-fixture.sh && node --test test/window.integration.ts",

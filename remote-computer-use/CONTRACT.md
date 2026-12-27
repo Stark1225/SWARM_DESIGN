@@ -9,18 +9,19 @@
 | 接入方式 | 入口 | 结果 |
 | --- | --- | --- |
 | HTTP JSON | `POST http://127.0.0.1:7821/v1/<操作名>` | 成功为 200 和 JSON 对象。失败为非 2xx 及 `{"error":"错误码"}` |
-| MCP Streamable HTTP | `http://127.0.0.1:7821/mcp` | 六个同义工具，前缀 `rcu_`。元数据在 `structuredContent` 和文本内容块中。画面另放在 `content` 的 `image/png` 图片块。检查 `isError`、工具错误及协议错误 |
+| MCP Streamable HTTP | `http://127.0.0.1:7821/mcp` | 七个同义工具，前缀 `rcu_`。元数据在 `structuredContent` 和文本内容块中。画面另放在 `content` 的 `image/png` 图片块。检查 `isError`、工具错误及协议错误 |
 
 两者都用请求头 `Authorization: Bearer <RCU_TOKEN>`，请求体为 `application/json`，最多 32 KiB。只接受不带 `Origin` 的可信非浏览器客户端，Host 仅限 `127.0.0.1` 或 `localhost` 及其端口。MCP 使用 SDK 的标准初始化、工具发现和调用，传输本身无会话状态。JSON 与 MCP 共享租约和回执，可交替使用。
 
-凭据代表受信任的调用端。任务号与会话号由调用端提供，用于关联运行和在本机确认时展示。它们不提供多用户身份隔离。持有当前凭据和租约编号的进程可接续该租约，避免写入公开日志。每个服务实例同一时间只有一个租约。
+凭据代表受信任的调用端。任务号与会话号由调用端提供，用于关联运行和在本机确认时展示。它们不提供多用户身份隔离。持有当前凭据和租约编号的进程可接续该租约，避免写入公开日志。每个服务实例同一时间只有一个租约。程序 v0.2.0 在原有 v1 接口上增加了接续操作与可选的首轮限制，未设置 `observe_first` 的旧请求行为保持不变。
 
 ## 一次运行
 
 | HTTP 操作 | MCP 工具 | 请求体字段 | 成功结果及检查 |
 | --- | --- | --- | --- |
 | `identify` | `rcu_identify` | 空对象 `{}` | `version` 为字符串 `"1"`。核对 `env_id`、`backend`、`target`、`input_policy`、`actions`、`max_actions`、`ttl_ms`。此步不截图 |
-| `acquire` | `rcu_acquire` | `env_id, target, run_id, thread_id` | 原字段加 `lease_id` 与 `expires_at`。后者是 Unix 毫秒时间戳。真实窗口必须传入完整的预期目标，演示省略时默认为 `demo-counter` |
+| `acquire` | `rcu_acquire` | `env_id, target, run_id, thread_id`，可选 `observe_first` | 原字段加 `lease_id` 与 `expires_at`。后者是 Unix 毫秒时间戳。真实窗口必须传入完整的预期目标，演示省略时默认为 `demo-counter` |
+| `resume` | `rcu_resume` | `lease_id, env_id, target, run_id, thread_id`，全部必填 | 核对原始绑定，返回相同的五个标识、原到期时间 `expires_at` 和剩余额度 `remaining_actions`。先前画面立即作废 |
 | `observe` | `rcu_observe` | `lease_id` | 核对 `target`，记录本次 `frame_id, width, height`。HTTP 的 `png_base64` 是 PNG 的纯 Base64。仅演示附带 `demo` 测试状态 |
 | `act` | `rcu_act` | `lease_id, frame_id, action_id, action` | 返回 `action_id, frame_id, status`。演示按钮点击还返回 `application_receipt`。真实系统操作应重新观察并由应用验证 |
 | `receipt` | `rcu_receipt` | `lease_id, action_id` | 查询已经登记的操作。状态为 `processing`、`applied`、`rejected` 或 `unknown`。拒绝或未知时附 `error` |
@@ -29,6 +30,14 @@
 预期机器别名和窗口由机主单独告知。对照本地授权清单检查 `identify`，避免直接把发现的任意目标当作授权。真实目标串由 `Bundle ID:PID:窗口编号` 组成。服务不会替换窗口或自动改用演示。策略有 `read_only`、`demo_auto`、`confirm_each` 三种。
 
 `env_id`、`run_id`、`thread_id`、`action_id` 均为 1 到 96 个字符，首字符为 ASCII 字母或数字，后续还可含 `_ . : -`，不能含空格。`lease_id` 和 `frame_id` 使用服务原样返回的 UUID。所有请求都拒绝多余属性，不能指定新的应用、执行程序、预算或确认策略。
+
+## 两轮接续
+
+1. 第一轮通过 `acquire` 传入 `"observe_first":true`，检查返回值中该字段也为 `true`。电脑端保持输入锁定。用 `observe` 取得第一张画面，保留原始任务、会话、机器、目标与租约编号。此时 `act` 会被拒绝，不消耗操作额度。
+2. 等用户发出下一轮指令。调用端核对真实会话 ID，与原绑定一起调用 `resume`。演示也必须传入 `target`。本次操作不会截图，不延长租期，不重置输入额度。旧租约已撤销、过期或服务已重启时停止。
+3. 再次 `observe` 并检查新帧的目标与内容，确定仍符合原意后才能提出操作。对已经执行过的动作，只使用 `receipt` 查证。任务结束或取消时 `release`。
+
+`resume` 也可用于常规租约的重连校验。每次成功都会使旧帧失效。它验证的是调用端提供的绑定，无法证明是谁发出了下一轮指令。请由调用端只在第二轮开放 `resume`、`act` 等工具。目标机的只读配置或逐次确认始终有效。
 
 ## 动作与画面
 
@@ -63,6 +72,7 @@
 | `unauthorized`、`invalid_origin` | 核对访问凭据、转发和客户端。不要将令牌放到 URL |
 | `invalid_input`、`invalid_json`、`json_required`、`body_too_large`、`out_of_bounds` | 按 OpenAPI 核对字段、媒体类型、大小及坐标 |
 | `wrong_environment`、`wrong_target`、`target_unavailable` | 停止并与机主核实预期目标，禁止自动换机或换窗 |
+| `binding_mismatch`、`observation_required`、`resume_required` | 接续信息不匹配时停止。分轮模式须先观察，收到下一轮指令后用完整绑定接续 |
 | `busy`、`lease_gone` | 已占用时等待。租约已失效时先查询在途操作，不沿用旧帧 |
 | `read_only`、`action_limit`、`approval_denied`、`request_cancelled` | 停止该动作，不自动申请新租约绕过限制 |
 | `stale_frame`、`not_foreground`、`target_obstructed`、`focus_changed`、`window_mismatch` | 由机主核实目标与遮挡，重新观察 |
@@ -71,4 +81,4 @@
 
 ## 给对话端的最小联调任务
 
-在演示模式中用同一个 `run_id`、`thread_id` 和 `lease_id` 分两轮。第一轮只取得画面，报告本轮标识与计数 0，等待明确的第二轮指令。第二轮在原租约上再核对画面，只请求一次加一，核对应用回执和新计数 1，再释放。第一轮只读由对话端控制，真实窗口还受本机逐次批准限制。先用 [smoke.mjs](examples/smoke.mjs) 排除网络和身份问题，再验证对话记忆。
+在演示模式中用同一个 `run_id`、`thread_id` 和 `lease_id` 分两轮。第一轮只取得画面，报告本轮标识与计数 0，等待明确的第二轮指令。第二轮在原租约上再核对画面，只请求一次加一，核对应用回执和新计数 1，再释放。使用 `observe_first` 和分轮工具许可，真实窗口还受本机逐次批准限制。可先用 [smoke.mjs](examples/smoke.mjs) 排除网络和身份问题，再用 [two-turn.mjs](examples/two-turn.mjs) 拆成两个独立进程验收。

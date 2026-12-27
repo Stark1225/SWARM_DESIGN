@@ -61,11 +61,12 @@ test(
     const info = await invoke('identify', {});
     assert.equal(info.env_id, binding.env_id);
     assert.equal(info.target, expectedTarget);
-    const { lease_id } = await invoke('acquire', {
+    const identity = {
       ...binding,
       target: expectedTarget,
       thread_id: codex?.threadId ?? binding.thread_id,
-    });
+    };
+    const { lease_id, expires_at } = await invoke('acquire', { ...identity, observe_first: true });
     assert(lease_id);
     async function capture(name: string) {
       const shot = await invoke('observe', { lease_id });
@@ -74,7 +75,19 @@ test(
       images.set(name, Buffer.from(shot.png_base64, 'base64'));
       return shot;
     }
+    const firstTurn = await capture('read-only');
+    const denied = await invoke('act', {
+      lease_id,
+      frame_id: firstTurn.frame_id,
+      action_id: 'early',
+      action: { type: 'click', x: 240, y: 140 },
+    });
+    assert.equal(denied.error, 'resume_required');
+    const resumed = await invoke('resume', { ...identity, lease_id });
+    assert.equal(resumed.expires_at, expires_at);
+    assert.equal(resumed.remaining_actions, 4);
     const previous = await capture('initial');
+    assert.notEqual(previous.frame_id, firstTurn.frame_id);
     await writeFile(done + '.refresh', '');
     const refreshed = await readEvent();
     assert.equal(refreshed.changed, true);
@@ -146,6 +159,8 @@ test(
           run_id: binding.run_id,
           target_app: target.bundleId,
           initial: 0,
+          first_turn_input: denied.error,
+          same_lease: resumed.lease_id === lease_id,
           initial_challenge: first.challenge,
           challenge_after_refresh: refreshed.challenge,
           stale_frame: stale.error,

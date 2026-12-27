@@ -27,6 +27,10 @@ const outputs: Record<Operation, z.ZodType> = {
     lease_id: z.uuid(),
     expires_at: z.int().positive(),
   }),
+  resume: inputs.resume.extend({
+    expires_at: z.int().positive(),
+    remaining_actions: z.int().min(0).max(100),
+  }),
   observe: frame,
   act: receipt,
   receipt,
@@ -61,7 +65,7 @@ const paths = Object.fromEntries(
 );
 const document = {
   openapi: '3.1.0',
-  info: { title: 'SWARM_DESIGN Remote Computer Use', version: '1.0.0' },
+  info: { title: 'SWARM_DESIGN Remote Computer Use', version: '1.1.0' },
   servers: [{ url: 'http://127.0.0.1:7821' }],
   security: [{ bearer: [] }],
   components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },

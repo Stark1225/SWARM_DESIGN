@@ -2,7 +2,7 @@
 
 电脑端在这台 Mac 上运行。CLI 对话端通过 MCP 或 HTTP 发来结构化请求，电脑端只观察启动时选定的窗口，按策略执行操作，回传画面和回执。两种协议共用一套权限、租约和操作记录。模型登录、理解指令和多轮调度归 CLI 端。
 
-- **给对接方**　[接口约定](CONTRACT.md) · [OpenAPI 3.1](openapi.json) · [独立 HTTP 客户端](examples/smoke.mjs) · [Codex 配置片段](examples/codex.toml)
+- **给对接方**　[接口约定](CONTRACT.md) · [OpenAPI 3.1](openapi.json) · [独立 HTTP 客户端](examples/smoke.mjs) · [两轮客户端](examples/two-turn.mjs) · [Codex 配置片段](examples/codex.toml)
 - **默认模式**　隔离的 AppKit 计数器。它在内存中绘制，不读取现有桌面，不移动鼠标。每个租约允许一次操作。
 - **真实窗口**　macOS 14 及以上。只捕获指定窗口，默认只读。输入需要在本机逐次确认，支持标准按钮、勾选框、单选按钮和可写的普通文本控件。没有全屏读取、任意命令、剪贴板、全局按键或自动切换应用的接口。
 
@@ -32,6 +32,29 @@ npm run smoke
 
 初始化生成只供本机使用的 `.local/host.env`，包含 `RCU_ENV_ID` 与随机的 `RCU_TOKEN`。重复初始化保留原文件。已有进程环境变量优先。请勿把凭据贴进对话、命令行参数、代码或 Git 仓库。需要更换密钥时，先停止服务，安全更新该文件和获授权的客户端，再重启。关闭服务即停止提供访问。
 
+### 分两轮试用
+
+保持默认演示服务运行。在第二个终端里执行第一条命令，第一次进程退出后，用户可以决定是否继续。
+
+```sh
+npm run counter -- observe
+```
+
+本轮打印随机标识、初始读数 0、任务和会话信息。服务端锁定输入。收到第二轮指令后，在同一份客户端目录运行下一条命令。
+
+```sh
+npm run counter -- click
+```
+
+程序接续原租约，重新取图，确认与上一轮一致后只提交一次点击。输出的 `status` 应为 `verified`，`challenge` 与首轮一致，`count` 为 1，并包含应用生成的 `receipt`。正常完成会释放租约并清理本地会话。也可使用以下命令。
+
+| 命令 | 行为 |
+| --- | --- |
+| `npm run counter -- status` | 点击前重新观察，不解锁。提交后只查回执并核对画面，确认成功后释放租约。若结果不明，停止并保留记录 |
+| `npm run counter -- cancel` | 取消未完成的会话，释放租约并清理本地记录。已执行的动作无法撤回 |
+
+仅支持隔离演示。两个进程应使用相同的 `RCU_ENV_ID` 和可信访问凭据。可选 `RCU_THREAD_ID` 用于核对调用端会话。默认租约 180 秒，超时后用 `cancel` 清理旧记录。客户端将租约标识和测试标识保存在同目录树的 `.local/counter-session.json`。发出动作前写入一次性发送标记，响应丢失时也不重发。此目录须限制为本人访问，不对外共享。
+
 ## 2　接入 CLI 或另一台电脑
 
 同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机器时，保留电脑端的本机监听，使用已有且获授权的私有连接。若可以通过 SSH 登录这台 Mac，可在**调用方**另开终端建立转发，将示例主机名和账户替换为已核实的目标。
@@ -42,7 +65,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:7821:127.0.0.1:7821 user@authori
 
 调用方仍连自己的 `127.0.0.1:7821`。核对 SSH 主机身份，通过已有的安全凭据渠道提供 `RCU_TOKEN`，并单独登记预期的机器别名和目标窗口。测试结束后关闭转发。本项目不打开远程登录，不修改防火墙，不提供公网监听或公网上的 TLS 终止。
 
-**普通 HTTP 客户端**只需把 [smoke.mjs](examples/smoke.mjs) 放到调用方。由本地凭据工具给该进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node smoke.mjs`。这个客户端仅用 Node 内置模块。在本机可直接使用上述 `npm run smoke`。
+**普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 
 **Codex CLI** 可将 [codex.toml](examples/codex.toml) 的服务器块合并至调用方的配置文件，保留其它设置。启动 CLI 的进程需要有 `RCU_TOKEN`。在同一台 Mac 的电脑端目录可这样临时加载初始化生成的文件，仅在子进程内生效。
 
@@ -86,14 +109,24 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 | 命令 | 验证范围 |
 | --- | --- |
 | `npm run check` | Swift 编译、TypeScript 检查、OpenAPI 一致性、鉴权与租约、真实 AppKit 离屏画面、HTTP 和 MCP 行为 |
-| `npm run test:codex` | 单独启动 Codex App Server，发现六个工具，通过 MCP 对演示窗口操作。使用临时配置，不发模型对话 |
+| `npm run test:codex` | 单独启动 Codex App Server，发现七个工具，通过 MCP 对演示窗口操作。使用临时配置，不发模型对话 |
+| `npm run test:resume` | 运行实际的 `codex exec` 和 `codex exec resume <原会话 ID>`。固定的本地测试服务提供协议响应，检查工具链、跨进程上下文与计数器回执，不调用在线模型 |
+| `npm run test:dialogue` | 另行选择的在线验收。用已有 ChatGPT 登录发送两轮中文指令，会消耗账号额度，具体配置见下文 |
 | `npm run test:window` | 启动项目自带的独立 macOS 应用，验证限定窗口取图、旧帧拒绝、中文写入、单击回执和重叠窗口拒绝 |
 | `npm run test:combined` | 由 Codex App Server 经 MCP 完成上项真实窗口验收 |
 | `npm run schema` | 依据代码中的参数定义重新生成 `openapi.json`，修改协议后再运行 `npm run check` |
 
 最后两种窗口测试需要已有的屏幕录制和辅助功能权限，会短暂显示测试窗口并取得焦点。它们以本次创建的应用 PID 和窗口编号为限定条件，测试程序只为自建应用提供自动确认，正常启动命令不提供这种模式。测试应用另行报告实际读到的文本、计数和回执。测试截图与脱敏结果放在 `.local/window-test/`，后续运行更新此目录。日常服务不主动保存截图或操作文本到磁盘，客户端和本地确认终端仍可能留存内容。
 
-`test:codex` 和 `test:combined` 需要调用方可执行 `codex app-server`。当前验证覆盖工具调用协议、Mac 窗口和独立应用回执。自然语言两轮对话、另一台物理机器及其网络连接由双方联调时另验。
+### Codex 两轮验收
+
+工具测试需要 `codex app-server`，跨进程对话测试需要支持 `exec resume`、`--json`、`--ignore-user-config` 及按工具审批配置的 Codex CLI。本机离线预演通过了 CLI 0.135.0 和 0.180.0-alpha.5.1，真实两轮使用后一个版本。用 `command -v codex` 和 `codex --version` 核对实际执行的版本。优先运行 `npm run test:resume`。它在独立临时目录里启动 CLI，无需登录。首轮只允许识别、申请租约和观察。第二轮显式恢复同一个 CLI 会话，不使用 `--last`。
+
+如需真实对话，使用单独的 Codex 测试目录，通过官方 CLI 登录 ChatGPT。将 `RCU_TEST_CODEX_HOME` 指向该目录，`RCU_TEST_MODEL` 设为该账号可以使用且支持低推理强度的模型名，再执行 `npm run test:dialogue`。在线测试会将合成的计数器画面和工具结果发给模型。测试不接入常驻的电脑端服务，不开放真实窗口，不传入 API 密钥。首次配置请先核对目录内的全局指令与登录方式，勿分享该目录。正式会话可能保存在此目录。
+
+两种测试各自启动带有随机令牌的新隔离演示服务，只允许测试计数器中心的一次点击。CLI 真实会话编号用于启动第二个进程，电脑端收到固定的测试会话别名。两轮分别校验工具顺序、初始标识、读数、应用回执和释放结果。脱敏输出位于 `.local/cli-test/scripted.json` 与 `.local/cli-test/chatgpt.json`。在线测试独立于常规检查，离线验收不代表模型推理已经成功。
+
+非交互 CLI 可能列出工具，但在需要人工审批时取消调用。测试夹具只给本次启动的隔离演示逐项配置限定许可。不要将这些测试许可搬到真实电脑的长期配置中。若网络需要代理，保持模型服务沿用可信的 HTTPS 代理，同时对本机 MCP 地址设置代理例外。遇到 `model_not_found` 时核对 CLI 版本与该登录实际可用的模型。若装有多份 CLI，可在测试终端临时调整 `PATH`。本次实测中，旧版在模型调用处被拒绝，切换到应用内置版本、明确指定可用模型后通过。
 
 ## 5　实现位置
 
@@ -101,4 +134,4 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 - [原生进程通道](src/native.ts) 为每个租约单独启动 [Swift 驱动](native/Driver.swift)。[演示窗口](native/DemoWindow.swift) 和[真实窗口](native/MacWindow.swift) 互不回退。
 - [联合测试](test/window.integration.ts) 启动[独立测试应用](test/fixture/WindowTest.swift)。测试应用的回执通过单独通道交给测试程序。
 
-参考文档包括 [MCP 传输](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)、[Codex MCP 配置](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)、[Codex App Server](https://learn.chatgpt.com/docs/app-server)、[Apple 窗口采集](https://developer.apple.com/documentation/screencapturekit/sccontentfilter) 和 [Apple 辅助功能操作](https://developer.apple.com/documentation/applicationservices/1462091-axuielementperformaction?language=objc)。
+参考文档包括 [MCP 传输](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)、[Codex MCP 配置](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)、[Codex App Server](https://learn.chatgpt.com/docs/app-server)、[非交互会话接续](https://learn.chatgpt.com/docs/non-interactive-mode)、[配置示例](https://learn.chatgpt.com/docs/config-file/config-sample)、[Apple 窗口采集](https://developer.apple.com/documentation/screencapturekit/sccontentfilter) 和 [Apple 辅助功能操作](https://developer.apple.com/documentation/applicationservices/1462091-axuielementperformaction?language=objc)。

@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { setup, binding } from './support.ts';
 
-test('an MCP client discovers the six operations and can resume a lease over JSON', async (t) => {
+test('an MCP client discovers the seven operations and can resume a lease over JSON', async (t) => {
   const { url, token, request } = await setup(t);
   const client = new Client({ name: 'integration-client', version: '1' });
   t.after(() => client.close());
@@ -25,11 +25,12 @@ test('an MCP client discovers the six operations and can resume a lease over JSO
     'rcu_observe',
     'rcu_receipt',
     'rcu_release',
+    'rcu_resume',
   ]);
   const fail = await call({ name: 'rcu_acquire', arguments: { ...binding, env_id: 'wrong' } });
   assert.equal(fail.isError, true);
   assert.deepEqual(fail.structuredContent, { error: 'wrong_environment' });
-  const lease = await call({ name: 'rcu_acquire', arguments: binding });
+  const lease = await call({ name: 'rcu_acquire', arguments: { ...binding, observe_first: true } });
   const lease_id = lease.structuredContent?.lease_id;
   assert.equal(typeof lease_id, 'string');
   if (process.platform === 'darwin') {
@@ -37,13 +38,20 @@ test('an MCP client discovers the six operations and can resume a lease over JSO
     assert.ok(view.content[1]?.type === 'image');
     assert.equal(view.content[1].mimeType, 'image/png');
     assert.equal(view.structuredContent?.png_base64, undefined);
+    const identity = { lease_id, ...binding, target: 'demo-counter' };
+    const first = await call({ name: 'rcu_resume', arguments: { ...identity, run_id: 'wrong' } });
+    assert.equal(first.structuredContent?.error, 'binding_mismatch');
+    const resumed = await call({ name: 'rcu_resume', arguments: identity });
+    assert.equal(resumed.structuredContent?.remaining_actions, 1);
+    const second = await request('observe', { lease_id });
+    assert.notEqual(second.body.frame_id, view.structuredContent?.frame_id);
     const action_id = 'from-mcp';
     const action = await call({
       name: 'rcu_act',
       arguments: {
         lease_id,
         action_id,
-        frame_id: view.structuredContent?.frame_id,
+        frame_id: second.body.frame_id,
         action: { type: 'click', x: 530, y: 146 },
       },
     });

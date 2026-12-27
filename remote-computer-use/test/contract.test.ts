@@ -28,7 +28,10 @@ test(
       return body;
     }
     const info = await valid('identify', {});
-    const { lease_id } = await valid('acquire', { ...binding, target: info.target });
+    const identity = { ...binding, target: info.target };
+    const { lease_id } = await valid('acquire', { ...identity, observe_first: true });
+    await valid('observe', { lease_id });
+    assert.equal((await valid('resume', { ...identity, lease_id })).remaining_actions, 1);
     const { frame_id } = await valid('observe', { lease_id });
     const key = { lease_id, action_id: 'contract' };
     const rejected = await valid('receipt', key);

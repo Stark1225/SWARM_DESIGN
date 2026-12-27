@@ -13,18 +13,19 @@ import {
 
 const name = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/);
 const lease_id = z.uuid();
+const targetName = z
+  .string()
+  .max(256)
+  .regex(/^[A-Za-z0-9.:-]+$/);
+const binding = { env_id: name, run_id: name, thread_id: name };
 export const inputs = {
   identify: z.strictObject({}),
   acquire: z.strictObject({
-    env_id: name,
-    run_id: name,
-    thread_id: name,
-    target: z
-      .string()
-      .max(256)
-      .regex(/^[A-Za-z0-9.:-]+$/)
-      .optional(),
+    ...binding,
+    target: targetName.optional(),
+    observe_first: z.boolean().optional(),
   }),
+  resume: z.strictObject({ ...binding, target: targetName, lease_id }),
   observe: z.strictObject({ lease_id }),
   act: z.strictObject({ lease_id, frame_id: z.uuid(), action_id: name, action: actionSchema }),
   receipt: z.strictObject({ lease_id, action_id: name }),
@@ -80,6 +81,7 @@ type Lease = Binding & {
   timer: NodeJS.Timeout;
   desktop?: Desktop;
   busy: boolean;
+  awaitingResume: boolean;
   remaining: number;
   abort: AbortController;
   frame?: Pick<Frame, 'frame_id' | 'width' | 'height'>;
@@ -136,6 +138,24 @@ export class Computer {
         };
       case 'acquire':
         return this.#acquire(checked(inputs.acquire, params));
+      case 'resume': {
+        const request = checked(inputs.resume, params);
+        const lease = this.#active(request.lease_id);
+        if (
+          lease.env_id !== request.env_id ||
+          lease.run_id !== request.run_id ||
+          lease.thread_id !== request.thread_id ||
+          lease.target !== request.target
+        ) {
+          throw new Fault('binding_mismatch');
+        }
+        if (lease.busy) throw new Fault('busy');
+        if (lease.awaitingResume && !lease.frame) throw new Fault('observation_required');
+        // Do not refresh the deadline or budget. A retained image cannot authorize new input.
+        lease.awaitingResume = false;
+        lease.frame = undefined;
+        return { ...request, expires_at: lease.expires_at, remaining_actions: lease.remaining };
+      }
       case 'observe': {
         const lease = this.#active(checked(inputs.observe, params).lease_id);
         if (lease.busy) throw new Fault('busy');
@@ -176,6 +196,7 @@ export class Computer {
     const replay = this.#receipts.replay(request);
     if (replay) return replay;
     if (lease.busy) throw new Fault('busy');
+    if (lease.awaitingResume) throw new Fault('resume_required');
     if (!lease.frame || !lease.desktop || lease.frame.frame_id !== frame_id) {
       throw new Fault('stale_frame');
     }
@@ -256,6 +277,7 @@ export class Computer {
       ...grant,
       timer,
       busy: false,
+      awaitingResume: binding.observe_first === true,
       remaining: this.#maxActions,
       abort: new AbortController(),
     };

@@ -75,7 +75,15 @@ export async function connectCodex(t: TestContext, { url, token }: { url: string
   assert(remote, 'server not discovered');
   const tools = Object.keys(remote.tools).sort();
   t.diagnostic('Discovered ' + tools.join(', '));
-  assert.equal(tools.length, 6);
+  assert.deepEqual(tools, [
+    'rcu_acquire',
+    'rcu_act',
+    'rcu_identify',
+    'rcu_observe',
+    'rcu_receipt',
+    'rcu_release',
+    'rcu_resume',
+  ]);
   async function invoke(tool: string, args: object = {}) {
     const result = await rpc('mcpServer/tool/call', {
       threadId,

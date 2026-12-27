@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SWARM_DESIGN Remote Computer Use",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "servers": [
     {
@@ -137,7 +137,7 @@
       "post": {
         "operationId": "acquire",
         "x-mcp-tool": "rcu_acquire",
-        "description": "Lease the expected environment for a run and thread. Use the operator-authorized env_id and target. The exact target is mandatory for macos.",
+        "description": "Lease the expected environment for a run and thread. Use the operator-authorized env_id and target. The exact target is mandatory for macos. Use observe_first=true to hold input through the initial observation until a later resume.",
         "requestBody": {
           "required": true,
           "content": {
@@ -161,6 +161,9 @@
                     "type": "string",
                     "maxLength": 256,
                     "pattern": "^[A-Za-z0-9.:-]+$"
+                  },
+                  "observe_first": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -197,6 +200,9 @@
                       "type": "string",
                       "maxLength": 256
                     },
+                    "observe_first": {
+                      "type": "boolean"
+                    },
                     "lease_id": {
                       "type": "string",
                       "format": "uuid",
@@ -215,6 +221,130 @@
                     "target",
                     "lease_id",
                     "expires_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See CONTRACT.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/resume": {
+      "post": {
+        "operationId": "resume",
+        "x-mcp-tool": "rcu_resume",
+        "description": "Resume the same task, thread, environment and window after the next instruction. Invalidates old frames. Observe again before acting. Does not extend the lease or restore actions.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "env_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+                  },
+                  "run_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+                  },
+                  "thread_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+                  },
+                  "target": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^[A-Za-z0-9.:-]+$"
+                  },
+                  "lease_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "env_id",
+                  "run_id",
+                  "thread_id",
+                  "target",
+                  "lease_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. For actions check status before sending any further input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "env_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+                    },
+                    "run_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+                    },
+                    "thread_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+                    },
+                    "target": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "pattern": "^[A-Za-z0-9.:-]+$"
+                    },
+                    "lease_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "expires_at": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "remaining_actions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "env_id",
+                    "run_id",
+                    "thread_id",
+                    "target",
+                    "lease_id",
+                    "expires_at",
+                    "remaining_actions"
                   ],
                   "additionalProperties": false
                 }
