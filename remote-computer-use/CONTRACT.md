@@ -17,6 +17,12 @@
 
 从 v0.3.0 起提供独立的 [SSH 转发脚本](examples/tunnel.sh)和[预检客户端](examples/preflight.mjs)。预检只调用 `identify`，按调用方已登记的环境标识、精确目标和策略核验。本版没有新增 HTTP 路由或 MCP 工具。SSH 身份验证与电脑端令牌均须通过。
 
+## 专用验收服务
+
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。只有机主运行 `npm run accept:host` 时才启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+
+每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
+
 ## 一次运行
 
 | HTTP 操作 | MCP 工具 | 请求体字段 | 成功结果及检查 |

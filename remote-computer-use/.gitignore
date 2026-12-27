@@ -9,3 +9,7 @@ dist/
 *.log
 *.tsbuildinfo
 .DS_Store
+accept.json
+*.pair.json
+*.caller.json
+*.host.json

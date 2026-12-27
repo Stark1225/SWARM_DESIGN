@@ -40,9 +40,22 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
 }
 
+export interface Endpoint {
+  call(
+    op: Operation,
+    params: unknown,
+    caller: AbortSignal,
+    via: 'http' | 'mcp',
+  ): Promise<Record<string, unknown>>;
+  revoke(): void;
+}
+
 export async function listen(options: HostOptions) {
+  return serve(options, new Computer(options));
+}
+
+export async function serve(options: Pick<HostOptions, 'port' | 'token'>, computer: Endpoint) {
   if (!/^[a-zA-Z0-9_-]{32,128}$/.test(options.token)) throw Error('Invalid computer credential');
-  const computer = new Computer(options);
   let closing = false;
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -72,7 +85,7 @@ export async function listen(options: HostOptions) {
       if (!op || !Object.hasOwn(inputs, op)) throw new Fault('not_found', 404);
       const params = await readJson(req);
       if (closing || caller.signal.aborted) return res.destroy();
-      send(res, 200, await computer.call(op as Operation, params, caller.signal));
+      send(res, 200, await computer.call(op as Operation, params, caller.signal, 'http'));
     } catch (e) {
       if (e instanceof Fault) return send(res, e.status, { error: e.message });
       send(res, 500, { error: 'internal_error' });
@@ -85,12 +98,19 @@ export async function listen(options: HostOptions) {
   return {
     url: 'http://127.0.0.1:' + address.port,
     revoke: () => computer.revoke(),
-    close: () =>
+    close: (drain = false) =>
       new Promise<void>((resolve) => {
         closing = true;
         computer.revoke();
-        server.close(() => resolve());
-        server.closeAllConnections();
+        // Let the last MCP release response finish when a bounded acceptance run exits.
+        const timer = drain
+          ? setTimeout(() => server.closeAllConnections(), 1500).unref()
+          : undefined;
+        server.close(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+        if (!drain) server.closeAllConnections();
       }),
   };
 }

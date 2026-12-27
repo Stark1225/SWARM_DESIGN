@@ -6,12 +6,13 @@
 
 ## 当前进展
 
-[v0.3.0](CHANGELOG.md) 已在同一台 Mac 上通过真实 OpenSSH 转发验证 HTTP 和 MCP。两个 Codex CLI 进程可以在隧道断开重连后接续同一会话。独立 macOS 应用验证了中文输入和单击去重。本次 CLI 联调使用本地固定响应。v0.2.0 另行通过了 ChatGPT 登录下的两轮中文对话。
+[v0.4.0](CHANGELOG.md) 提供独立的[自动验收包](remote-computer-use/ACCEPTANCE.md)。机主启动一个限时、仅能点隔离计数器的服务。调用端通过 SSH 完成三轮 HTTP 观察和 MCP 接续，每轮重连后单击一次。机主可在本地核对双方报告。
 
-另一台已授权的 CLI 电脑可以按[跨机接入与验收](remote-computer-use/CONNECT.md)开始联调。第二台物理机的网络路径和授权尚未验证。
+本机 OpenSSH、丢包恢复及独立 macOS 窗口已通过测试。自动验收不使用模型额度。两轮中文模型对话在 v0.2.0 另行验证。尚未在第二台物理机验收。
 
 | 目的 | 入口 |
 | --- | --- |
+| 首次自动验收 | [对方运行步骤与配对说明](remote-computer-use/ACCEPTANCE.md) · 机主执行 `npm run accept:host` |
 | 跨机对接与打包 | [接入指南](remote-computer-use/CONNECT.md) · 在电脑端仓库目录运行 `npm run pack:handoff` |
 | 本机启动和窗口选择 | [电脑端说明](remote-computer-use/README.md) |
 | 实现 CLI 端调用 | [接口契约](remote-computer-use/CONTRACT.md) · [OpenAPI](remote-computer-use/openapi.json) |

@@ -2,9 +2,15 @@
 
 电脑端在这台 Mac 上运行。CLI 对话端通过 MCP 或 HTTP 发来结构化请求，电脑端只观察启动时选定的窗口，按策略执行操作，回传画面和回执。两种协议共用一套权限、租约和操作记录。模型登录、理解指令和多轮调度归 CLI 端。
 
-- **给对接方**　[跨机接入与验收](CONNECT.md) · [接口约定](CONTRACT.md) · [OpenAPI 3.1](openapi.json) · [独立 HTTP 客户端](examples/smoke.mjs) · [两轮客户端](examples/two-turn.mjs) · [Codex 配置片段](examples/codex.toml)
+- **给对接方**　[自动验收](ACCEPTANCE.md) · [跨机接入与验收](CONNECT.md) · [接口约定](CONTRACT.md) · [OpenAPI 3.1](openapi.json) · [独立 HTTP 客户端](examples/smoke.mjs) · [两轮客户端](examples/two-turn.mjs) · [Codex 配置片段](examples/codex.toml)
 - **默认模式**　隔离的 AppKit 计数器。它在内存中绘制，不读取现有桌面，不移动鼠标。每个租约允许一次操作。
 - **真实窗口**　macOS 14 及以上。只捕获指定窗口，默认只读。输入需要在本机逐次确认，支持标准按钮、勾选框、单选按钮和可写的普通文本控件。没有全屏读取、任意命令、剪贴板、全局按键或自动切换应用的接口。
+
+## 跨机首次联调
+
+双方只验证接口时，优先使用[自动验收](ACCEPTANCE.md)。调用端初始化 SSH 别名后，机主在已安装依赖的 `remote-computer-use/` 运行 `npm run accept:host`。将终端标注的临时配对文件经私密渠道交给调用方。此模式只允许三轮预设任务，不加载日常服务的凭据，不读取桌面。不要与占用同一端口的普通服务同时启动。
+
+调用方运行 `node examples/accept.mjs --ssh swarm-mac`，只回传生成的 `*.caller.json`。机主运行本次终端输出的 `verify` 命令，保留本次编号，把最后一个参数改为收到的报告路径。双方各自完成三轮且逐轮证据一致时，输出 `matched`。验收结果仅覆盖指定协议流程，不能单靠报告证明使用了两台不同的物理机。
 
 ## 1　跑通本机演示
 
@@ -59,7 +65,7 @@ npm run counter -- click
 
 同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机请使用[跨机接入指南](CONNECT.md)。调用方在已核实 SSH 主机身份并配置专用别名后，用 [tunnel.sh](examples/tunnel.sh) 建立回环转发，再用 [preflight.mjs](examples/preflight.mjs) 核对环境、目标与输入策略。预检不申请租约或截图，转发和电脑端服务分别前台运行。
 
-如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的 CLI 对接包、电脑端源码包与 SHA-256 校验清单写入 `dist/`。对接方只需原始 CLI ZIP。两份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.3.0.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
+如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.4.0.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.4.0.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
 
 **普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 
@@ -108,6 +114,7 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 | `npm run test:codex` | 单独启动 Codex App Server，发现七个工具，通过 MCP 对演示窗口操作。使用临时配置，不发模型对话 |
 | `npm run test:resume` | 运行实际的 `codex exec` 和 `codex exec resume <原会话 ID>`。固定的本地测试服务提供协议响应，检查工具链、跨进程上下文与计数器回执，不调用在线模型 |
 | `npm run test:dialogue` | 另行选择的在线验收。用已有 ChatGPT 登录发送两轮中文指令，会消耗账号额度，具体配置见下文 |
+| `npm run test:accept` | 验收包实测。自动重连三轮，校验双端报告，模拟重连后错误环境及点击与回执响应丢失，测试空白配置初始化与失效配对 |
 | `npm run test:ssh` | 本机启动临时 OpenSSH 服务和独立客户端。验证主机密钥、端口、允许的目的地、预检、三轮演示、重连和审批时断线取消 |
 | `npm run test:ssh:cli` | 两个实际 Codex CLI 进程使用本地固定响应，在两轮之间关闭再建立 SSH 通道，核对原会话、租约与回执 |
 | `npm run test:ssh:window` | Codex App Server 通过 MCP 和真实 SSH 转发操作自建 macOS 测试应用 |
@@ -115,7 +122,7 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 | `npm run test:combined` | 由 Codex App Server 经 MCP 完成上项真实窗口验收 |
 | `npm run schema` | 依据代码中的参数定义重新生成 `openapi.json`，修改协议后再运行 `npm run check` |
 
-三项 SSH 测试均在普通 macOS 用户下执行，使用系统自带的 OpenSSH，生成临时密钥和私有配置，仅监听 `127.0.0.1`，只允许到本轮服务端口的转发。测试结束后关闭转发、停止独立的 sshd 并移除临时身份。不会更改系统远程登录、用户 SSH 配置或防火墙。三项测试都不调用在线模型。CLI 和窗口的测试结果分别写入 `.local/ssh-test/scripted.json`、`.local/ssh-test/window/`。
+自动验收集成测试及三项 SSH 测试均在普通 macOS 用户下执行，使用系统自带的 OpenSSH，生成临时密钥和私有配置，仅监听 `127.0.0.1`，只允许到本轮服务端口的转发。测试结束后关闭转发、停止独立的 sshd 并移除临时身份。不会更改系统远程登录、用户 SSH 配置或防火墙。这些测试都不调用在线模型。CLI 和窗口的测试结果分别写入 `.local/ssh-test/scripted.json`、`.local/ssh-test/window/`。
 
 真实窗口测试需要已有的屏幕录制和辅助功能权限，会短暂显示测试窗口并取得焦点。它们以本次创建的应用 PID 和窗口编号为限定条件，测试程序只为自建应用提供自动确认，正常启动命令不提供这种模式。测试应用另行报告实际读到的文本、计数和回执。不经 SSH 的窗口测试将截图与脱敏结果放在 `.local/window-test/`，后续运行更新此目录。日常服务不主动保存截图或操作文本到磁盘，客户端和本地确认终端仍可能留存内容。
 
@@ -131,6 +138,7 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 
 ## 5　实现位置
 
+- [验收端](scripts/accept-host.ts)在[限定的任务流程](src/acceptance.ts)中调用同一套电脑端实现。[独立客户端](examples/accept.mjs)与[报告核对程序](scripts/verify-acceptance.ts)分别运行在两端。
 - [服务与传输](src/http.ts) 和 [MCP 工具](src/mcp.ts) 共用[电脑端租约及策略](src/computer.ts)和[回执表](src/receipts.ts)。
 - [原生进程通道](src/native.ts) 为每个租约单独启动 [Swift 驱动](native/Driver.swift)。[演示窗口](native/DemoWindow.swift) 和[真实窗口](native/MacWindow.swift) 互不回退。
 - [联合测试](test/window.integration.ts) 启动[独立测试应用](test/fixture/WindowTest.swift)。测试应用的回执通过单独通道交给测试程序。

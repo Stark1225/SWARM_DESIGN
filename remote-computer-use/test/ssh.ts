@@ -169,5 +169,5 @@ Host rcu-test wrong-key
     assert(!/png_base64|lease_id/.test(out));
     return { code, err, data: out ? JSON.parse(out) : undefined };
   }
-  return { open, run, url };
+  return { open, run, url, dir };
 }

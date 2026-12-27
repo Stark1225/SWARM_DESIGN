@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { inputs, type Computer, type Operation } from './computer.ts';
+import type { Endpoint } from './http.ts';
+import { inputs, type Operation } from './computer.ts';
 import { Fault } from './errors.ts';
 import metadata from '../package.json' with { type: 'json' };
 
@@ -28,7 +29,7 @@ function result(output: Record<string, unknown>, isError = false): CallToolResul
 }
 
 export async function handleMcp(
-  computer: Computer,
+  computer: Endpoint,
   req: IncomingMessage,
   res: ServerResponse,
   body: unknown,
@@ -53,7 +54,9 @@ export async function handleMcp(
       },
       async (args: unknown, extra: { signal: AbortSignal }) => {
         try {
-          return result(await computer.call(key, args, AbortSignal.any([caller, extra.signal])));
+          return result(
+            await computer.call(key, args, AbortSignal.any([caller, extra.signal]), 'mcp'),
+          );
         } catch (err) {
           return result({ error: err instanceof Fault ? err.message : 'internal_error' }, true);
         }
