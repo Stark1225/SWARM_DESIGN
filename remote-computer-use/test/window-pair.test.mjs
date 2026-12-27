@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Receipts } from '../src/receipts.ts';
 import { runHost } from '../scripts/accept-host.ts';
 import { httpClient } from './support.ts';
 import { readPair, pairCode } from '../windows/portable.mjs';
@@ -54,6 +55,8 @@ test('Mac single-window pairing is read-only by default and cannot redirect to a
   assert.equal(pair.max_actions, 0);
   const { body: id } = await request('identify');
   assert.equal(id.backend, 'macos');
+  assert.equal((await request('summary')).status, 404);
+  assert.equal((await request('windowSummary')).status, 404);
   assert.equal(id.env_id, 'window-' + pair.session);
   assert.equal(id.input_policy, 'read_only');
   assert.equal(id.target, pair.target);
@@ -68,7 +71,9 @@ test('Mac single-window pairing is read-only by default and cannot redirect to a
   }
   const { body: grant } = await request('acquire', bind);
   assert(grant.lease_id);
-  assert.equal((await request('release', { lease_id: grant.lease_id })).body.status, 'released');
+  assert.deepEqual((await request('release', { lease_id: grant.lease_id })).body, {
+    status: 'released',
+  });
 });
 
 test('a real-window pair rejects missing approval, unknown policies and mixed mode options before sharing', async (t) => {
@@ -147,4 +152,61 @@ test('Mac window diagnostics report only a failure code, never a token, lease or
   });
   assert.equal(denied.body.error, 'resume_required');
   assert.deepEqual(events, [['resume_required']]);
+});
+
+test('local totals count a successful receipt only once and only when queried after completion', () => {
+  const receipts = new Receipts();
+  const write = {
+    lease_id: 'private-lease',
+    action_id: 'private-write',
+    frame_id: 'private-frame',
+    action: { type: 'set_text', text: 'private-text', x: 1, y: 1 },
+  };
+  const press = { ...write, action_id: 'private-click', action: { type: 'click', x: 2, y: 2 } };
+  const first = receipts.begin(write);
+  assert.equal(receipts.lookup(write).status, 'processing');
+  first.body.status = 'applied';
+  assert.equal(receipts.replay(write).status, 'applied');
+  assert.equal(receipts.localSummary().queriedApplied, 0);
+  receipts.begin(press).body.status = 'applied';
+  assert.deepEqual(receipts.lookup(write), {
+    action_id: write.action_id,
+    frame_id: write.frame_id,
+    status: 'applied',
+  });
+  receipts.lookup(write);
+  receipts.replay(press);
+  assert.deepEqual(receipts.localSummary(), {
+    writes: 1,
+    clicks: 1,
+    queriedApplied: 1,
+    rejected: 0,
+    unknown: 0,
+    processing: 0,
+  });
+  receipts.lookup(press);
+  assert.equal(receipts.localSummary().queriedApplied, 2);
+});
+
+test('local totals keep rejected, unknown and unfinished actions separate from applied input', () => {
+  const receipts = new Receipts();
+  for (const status of ['rejected', 'unknown', 'processing']) {
+    const request = {
+      lease_id: 'private',
+      action_id: status,
+      frame_id: 'private-frame',
+      action: { type: 'click', x: 0, y: 0 },
+    };
+    receipts.begin(request).body.status = status;
+    receipts.lookup(request);
+    receipts.lookup(request);
+  }
+  assert.deepEqual(receipts.localSummary(), {
+    writes: 0,
+    clicks: 0,
+    queriedApplied: 0,
+    rejected: 1,
+    unknown: 1,
+    processing: 1,
+  });
 });

@@ -99,6 +99,7 @@ export class Computer {
   readonly #maxActions: number;
   readonly #receipts = new Receipts();
   #lease?: Lease;
+  #observations = 0;
 
   constructor(config: ComputerOptions) {
     checked(name, config.envId);
@@ -115,6 +116,11 @@ export class Computer {
       throw Error('A real window requires local approval for each action.');
     }
     this.#ttl = checked(z.int().min(1).max(600000), config.ttlMs ?? 180000);
+  }
+
+  // A window pairing owns one Computer for one lease. This is never an HTTP/MCP operation.
+  localSummary() {
+    return { observations: this.#observations, ...this.#receipts.localSummary() };
   }
 
   async call(
@@ -189,6 +195,7 @@ export class Computer {
             height,
             png_base64: this.#config.approve ? image.png_base64 : '',
           };
+          this.#observations++;
           return image;
         } finally {
           lease.busy = false;

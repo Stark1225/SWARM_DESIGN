@@ -188,11 +188,31 @@ function showWindowStep(operation) {
     acquire: '单窗口任务已开始，有效期最多三分钟。',
     resume: '已接续原窗口任务。',
     observe: '已返回所选窗口的截图。',
-    act: '本次输入已执行，请根据新画面核实结果。',
+    act: '已返回输入请求状态。请查回执并核对新画面。',
     receipt: '已返回操作回执。',
     release: '任务已释放，正在关闭本次共享。',
   };
   console.log(messages[operation]);
+}
+
+// Count only finalized, distinct actions. The machine receiving the picture verifies its content.
+export function formatWindowSummary({
+  observations,
+  writes,
+  clicks,
+  queriedApplied,
+  rejected,
+  unknown,
+  processing,
+}) {
+  const applied = writes + clicks;
+  const parts = [`返回画面 ${observations} 次`, `写入 ${writes} 次`, `点击 ${clicks} 次`];
+  if (applied) parts.push(`成功回执已查询 ${queriedApplied}/${applied} 份`);
+  if (rejected) parts.push(`拒绝回执 ${rejected} 份`);
+  if (unknown) parts.push(`结果未知 ${unknown} 次`);
+  if (processing) parts.push(`处理中 ${processing} 次`);
+  if (unknown || processing) parts.push('请在 Mac 核对实际结果，不要补发');
+  return '单窗口汇总  ' + parts.join(' · ');
 }
 
 function showWindowError(code) {
@@ -291,6 +311,7 @@ async function main() {
             ? '本次单窗口共享已到期。'
             : '已取消单窗口共享。',
       );
+      console.log(formatWindowSummary(result.windowSummary));
     } else if (options.mode === 'chat') {
       console.log('对话配对已关闭。');
     } else if (result.status === 'passed') {

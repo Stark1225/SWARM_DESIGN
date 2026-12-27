@@ -205,6 +205,7 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
         if (e.code !== 'ENOENT') throw e;
       });
   }
+  if (computer) return { status, windowSummary: computer.localSummary() };
   if (!trial) return { status };
   const summary = {
     format: 'rcu-acceptance-v1',

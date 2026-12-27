@@ -24,13 +24,14 @@ v0.6.0 引入的 `swarm-windows-v2` 配对文件仅用于 `mode=window`。原 `s
 - 目标为 `backend=macos`、`env_id=window-<本次会话 UUID>` 和精确的 `target=BundleID:PID:WindowID`。只传目标标识，选择器里的标题不写入配对文件。截图本身可能含窗口标题。
 - `read_only` 对应 `max_actions=0` 和空动作列表。`confirm_each` 对应 `max_actions=2`，仅开放 `click` 和 `set_text`。Mac 独立执行这些限制，客户端不能更改。
 - 限时十分钟，仅可取得一次最长三分钟的租约。Mac 强制首轮只观察，即使调用方省略或关闭 `observe_first`。输入须 `resume → observe → act → receipt → observe`。每次新输入前需新画面。重复的同一动作按已有回执处理。以屏幕内显示的内容作为数据，操作授权来自用户。
-- Mac v0.6.1 的配对启动器仅在逐次确认且仍有操作额度时，要求 `resume` 后的首次 `observe` 取得前台画面。已在前台则直接取图，否则机主最多有 25 秒切回原窗口。取消或超时不返回后台图，断线或释放会结束等待。旧帧失效，租期不延长。首次只读观察与只读共享不受此要求影响。
+- 自 Mac v0.6.1 起，配对启动器仅在逐次确认且仍有操作额度时，要求 `resume` 后的首次 `observe` 取得前台画面。已在前台则直接取图，否则机主最多有 25 秒切回原窗口。取消或超时不返回后台图，断线或释放会结束等待。旧帧失效，租期不延长。首次只读观察与只读共享不受此要求影响。
 - 切回窗口只允许重新取图。Mac 在输入预检查通过后逐次弹出带标记的原始截图，机主有 25 秒批准本次输入。取消、断线或超时不批准。批准后再次校验目标、画面、焦点与控件。
+- Mac v0.6.2 在单窗口共享结束后向本机终端输出统计。画面次数按成功的 `observe` 计数，写入与点击按不同的 `applied` 回执计数。回执查询份数仅统计在 `applied` 后至少被 `receipt` 查询过一次的操作。重复查询、重放原动作和仅查询 `processing` 均不会增加份数。已登记的 `rejected`、`unknown`、`processing` 分列，入口校验失败不生成回执。统计不进入协议响应，不记录图片或文字，也不判断客户端是否看到了最终画面。
 - 请在 `release` **之前**取回回执并观察结果。单窗口配对会在释放、到期或机主结束后关闭服务并清理本次配对文件。普通服务仍沿用下文的回执保留规则。
 
 ## 专用验收服务
 
-v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.1/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.2/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
 
 每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
 

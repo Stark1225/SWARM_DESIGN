@@ -176,12 +176,14 @@ async function windowConversation(t, approve, { switchAway = false } = {}) {
   if (other) assert(first.png_base64 !== before.png_base64);
   assert.notEqual(first.frame_id, before.frame_id);
   const finish = async () => {
-    assert.equal((await invoke('release', { lease_id })).status, 'released');
-    assert.equal((await task).status, 'released');
+    assert.deepEqual(await invoke('release', { lease_id }), { status: 'released' });
+    const result = await task;
+    assert.equal(result.status, 'released');
     assert(events.every(([name, n]) => typeof name === 'string' && n === undefined));
     assert.equal(events.at(-1)[0], 'release');
     await assert.rejects(readFile(event.pair), { code: 'ENOENT' });
     await assert.rejects(link.http('identify'));
+    return result.windowSummary;
   };
   return { before, capture, finish, invoke, lease_id, click, events };
 }
@@ -201,7 +203,15 @@ test(
     assert.equal(reply.error, 'read_only');
     assert(before.png_base64 === (await capture()).png_base64);
     assert(!events.some(([op]) => op === 'act'));
-    await finish();
+    assert.deepEqual(await finish(), {
+      observations: 3,
+      writes: 0,
+      clicks: 0,
+      queriedApplied: 0,
+      rejected: 0,
+      unknown: 0,
+      processing: 0,
+    });
   },
 );
 
@@ -245,7 +255,15 @@ test(
     assert.equal(excess.error, 'action_limit');
     assert.equal(previews.length, 2);
     assert.equal(events.filter(([op]) => op === 'act').length, 2);
-    await finish();
+    assert.deepEqual(await finish(), {
+      observations: 4,
+      writes: 1,
+      clicks: 1,
+      queriedApplied: 2,
+      rejected: 0,
+      unknown: 0,
+      processing: 0,
+    });
     const dir = join('.local', 'windows-window-test');
     await mkdir(dir, { recursive: true, mode: 0o700 });
     for (const [name, image] of Object.entries({ before, typed: middle, after: final })) {
@@ -274,7 +292,15 @@ test(
     assert.equal((await invoke('receipt', id)).status, 'rejected');
     assert.equal(requests, 1);
     assert(before.png_base64 === (await capture()).png_base64);
-    await finish();
+    assert.deepEqual(await finish(), {
+      observations: 3,
+      writes: 0,
+      clicks: 0,
+      queriedApplied: 0,
+      rejected: 1,
+      unknown: 0,
+      processing: 0,
+    });
   },
 );
 

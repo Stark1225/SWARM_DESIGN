@@ -1,6 +1,6 @@
-SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.6.1
+SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.6.2
 
-已用 Windows v0.6.0 可继续使用现有 2-Mac.cmd，用 Mac v0.6.1 重新生成配对文件。
+Windows v0.6.0 或 v0.6.1 可继续使用现有 2-Mac.cmd，直接与 Mac v0.6.2 配对。
 已有标准 v0.5.x 时，关闭旧启动器，把六文件更新包直接解压到同时有 2-Mac.cmd 和 runtime 的目录。
 覆盖同名文件，双击 3-Check.cmd 检查 v0.6.0。旧版不认识 Mac-Window 配对文件。
 
@@ -66,6 +66,7 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
      切回不会批准输入。不要自行点加号。保持测试窗口在前台。
   7. Mac 按红圈和待写入文字确认每一步。文字会替换文本框全部内容。25 秒未批准自动拒绝。
      每次单窗口配对仅一个任务，三分钟内最多两次输入确认。结束后请删除 Windows 配对文件。
+     Mac v0.6.2 在任务关闭后显示写入、点击和已查回执的统计。两份成功回执都查过才会显示 2/2。
      画面通过 MCP 返回给 Codex。结果不确定时请先检查 Mac，避免重复点击。
 
 五　自检、更新与退出
@@ -77,5 +78,5 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
 请不要转发 %LOCALAPPDATA%\SWARM_DESIGN 目录。只可分发最初的 ZIP。
 
 构建来源和版本见 bundle.json。随附软件的许可与声明见 licenses 和运行程序的 voice 目录。
-使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.1/remote-computer-use/WINDOWS.md
+使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.2/remote-computer-use/WINDOWS.md
 Codex CLI  https://learn.chatgpt.com/docs/cli

@@ -98,3 +98,33 @@ test('sharing starts only with explicit local consent, defaults to a read-only p
   );
   await assert.rejects(run(['2'], undefined, { ...target, windowId: 0 }), /target_unavailable/);
 });
+
+test('the Mac summary reports unique queries without claiming to verify the screen or leaking inputs', async () => {
+  const { formatWindowSummary } = await import('../scripts/windows-host.mjs');
+  const totals = {
+    observations: 4,
+    writes: 1,
+    clicks: 1,
+    queriedApplied: 2,
+    rejected: 0,
+    unknown: 0,
+    processing: 0,
+    target: 'private-target',
+    text: 'private-text',
+    action_id: 'private-action',
+    token: 'private-token',
+  };
+  assert.equal(
+    formatWindowSummary(totals),
+    '单窗口汇总  返回画面 4 次 · 写入 1 次 · 点击 1 次 · 成功回执已查询 2/2 份',
+  );
+  assert.match(formatWindowSummary({ ...totals, queriedApplied: 1 }), /已查询 1\/2 份/);
+  const idle = { ...totals, writes: 0, clicks: 0, queriedApplied: 0 };
+  assert.equal(formatWindowSummary(idle), '单窗口汇总  返回画面 4 次 · 写入 0 次 · 点击 0 次');
+  const interrupted = formatWindowSummary({ ...idle, rejected: 1, unknown: 1, processing: 1 });
+  assert.match(interrupted, /拒绝回执 1 份/);
+  assert.match(interrupted, /结果未知 1 次/);
+  assert.match(interrupted, /处理中 1 次/);
+  assert.match(interrupted, /不要补发/);
+  assert.doesNotMatch(interrupted, /private|0\/0|验收通过/);
+});
