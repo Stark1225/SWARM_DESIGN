@@ -1,6 +1,6 @@
-# SWARM_DESIGN · 自动验收包 v0.5.2
+# SWARM_DESIGN · 自动验收包 v0.6.0
 
-**Windows 10/11 x64**　请使用[便携 CLI 包和 Mac 配对入口](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.2/remote-computer-use/WINDOWS.md)。下面的命令面向 POSIX 调用端。
+**Windows 10/11 x64**　请使用[便携 CLI 包和 Mac 配对入口](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.0/remote-computer-use/WINDOWS.md)。下面的命令面向 POSIX 调用端。
 
 **给 CLI 端同事**　这次只操作机主专门启动的隔离计数器。脚本连续跑三轮，每轮主动重连 SSH，先由 HTTP 读取 0，再由 MCP 接续并单击一次。最终由机主核对双方各自生成的报告。
 
@@ -38,7 +38,7 @@ node examples/accept.mjs --ssh swarm-mac
 
 ## 机主操作
 
-在[本版电脑端源码](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.5.2/remote-computer-use)的 `remote-computer-use/` 目录执行。需要已登录图形桌面的 Mac、Swift 6、Node.js 24+ 和 npm。首次安装运行 `npm ci --ignore-scripts`。若已有服务使用 7821，先结束它或选择另一获准的转发目标端口。
+在[本版电脑端源码](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.6.0/remote-computer-use)的 `remote-computer-use/` 目录执行。需要已登录图形桌面的 Mac、Swift 6、Node.js 24+ 和 npm。首次安装运行 `npm ci --ignore-scripts`。若已有服务使用 7821，先结束它或选择另一获准的转发目标端口。
 
 ```sh
 npm run accept:host
@@ -68,4 +68,4 @@ npm run accept:verify -- <机主终端给出的本次编号> ./received.caller.j
 | `connection_lost`、`outcome_unknown`、`receipt_mismatch` | 丢失点击或回执响应时，脚本最多额外重连一次，只查原操作。若仍失败，以机主记录为准，不补点。先终止旧实例，再开始新的独立验收 |
 | `expected_session_required`、`invalid_caller_report`、`missing_or_invalid_host_report`、`evidence_mismatch` | 使用机主本次输出的核验命令，检查双方是否都完成三轮、报告是否为同一次运行，保留原文件排查 |
 
-失败时退出码非零。配对配置通过后发生的错误会写入报告的 `stage` 和 `error`。更完整的接入方式见[跨机接入指南](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.2/remote-computer-use/CONNECT.md)。
+失败时退出码非零。配对配置通过后发生的错误会写入报告的 `stage` 和 `error`。更完整的接入方式见[跨机接入指南](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.0/remote-computer-use/CONNECT.md)。

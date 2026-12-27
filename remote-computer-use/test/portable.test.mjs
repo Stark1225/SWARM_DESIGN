@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasWindowsListener } from '../windows/connection.mjs';
+import { checkChat, hasWindowsListener } from '../windows/connection.mjs';
 import { verifyBundle } from '../windows/verify.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -161,4 +161,110 @@ test('only an exact loopback TCP listener owned by this SSH PID is trusted on Wi
   for (const port of [7821, 17823, 17824, 17825, 17826, 17827, 17828])
     assert.equal(hasWindowsListener(rows, 8032, port), false);
   assert.equal(hasWindowsListener(rows, 803, 17821), false);
+});
+
+function windowSample(input = false) {
+  return {
+    ...sample(),
+    format: 'swarm-windows-v2',
+    mode: 'window',
+    target: 'local.swarm.WindowTest:401:592',
+    input_policy: input ? 'confirm_each' : 'read_only',
+    max_actions: input ? 2 : 0,
+  };
+}
+
+test('a Windows window pair binds exactly one app, PID, window and approval policy', async (t) => {
+  const path = join(await fixture(t), 'Mac-Window-test.pair.json');
+  const p = windowSample();
+  const raw = JSON.stringify(p);
+  await writeFile(path, raw);
+  assert.deepEqual(await readPair(path, pairCode(raw)), p);
+  const approved = JSON.stringify(windowSample(true));
+  await writeFile(path, approved);
+  await assert.rejects(readPair(path, pairCode(raw)), /pair_code/);
+  assert.deepEqual(await readPair(path, pairCode(approved)), JSON.parse(approved));
+  for (const change of [
+    { format: 'swarm-windows-v1' },
+    { mode: 'chat' },
+    { mode: 'accept' },
+    { title: 'private' },
+    { target: 'demo-counter' },
+    { target: 'local.app:0:2' },
+    { target: 'local.app:5:0' },
+    { target: 'local.app:01:03' },
+    { target: 'local.app:2147483648:2' },
+    { target: 'local.app:22:4294967296' },
+    { target: 'local.app:22:4\nextra' },
+    { target: 'local.app:1:2:3' },
+    { target: [] },
+    { max_actions: 1 },
+    { max_actions: '0' },
+    { input_policy: 'demo_auto' },
+    { input_policy: 'confirm_each' },
+    { input_policy: 'confirm_each', max_actions: 3 },
+  ])
+    assert.throws(() => parsePair(JSON.stringify({ ...p, ...change })), /invalid_pair/);
+});
+
+test('both HTTP and MCP must attest the pinned window, environment and exact action policy', async () => {
+  for (const input of [false, true]) {
+    const pair = windowSample(input);
+    const id = {
+      version: '1',
+      env_id: 'window-' + pair.session,
+      backend: 'macos',
+      target: pair.target,
+      input_policy: pair.input_policy,
+      max_actions: pair.max_actions,
+      actions: input ? ['click', 'set_text'] : [],
+    };
+    const transport = (first, second) => ({
+      http: async (op) => {
+        assert.equal(op, 'identify');
+        return first;
+      },
+      initialize: async () => {},
+      tool: async (op) => {
+        assert.equal(op, 'identify');
+        return second;
+      },
+    });
+    await checkChat(transport(id, id), pair);
+    for (const [change, err] of [
+      [{ env_id: 'window-other' }, /wrong_environment/],
+      [{ target: 'local.swarm.WindowTest:401:593' }, /wrong_target/],
+      [{ backend: 'demo' }, /wrong_target/],
+      [{ input_policy: 'demo_auto' }, /wrong_policy/],
+      [{ max_actions: 1 }, /wrong_policy/],
+      [{ actions: ['click', 'set_text', 'shell'] }, /wrong_policy/],
+    ]) {
+      const wrong = { ...id, ...change };
+      await assert.rejects(checkChat(transport(wrong, id), pair), err);
+      await assert.rejects(checkChat(transport(id, wrong), pair), err);
+    }
+  }
+});
+
+test('window CLI options and Windows confirmation describe the actual target without exposing secrets', async (t) => {
+  const options = await prepare(await fixture(t), { LOCALAPPDATA: await fixture(t) });
+  const { connectionPrompt } = await import('../windows/portable.mjs');
+  for (const input of [false, true]) {
+    const pair = windowSample(input);
+    const cli = cliOptions(options, { pair, port: 38215 });
+    const prompt = connectionPrompt(pair);
+    const args = cli.args.join(' ');
+    for (const value of [args, prompt]) {
+      assert(value.includes(pair.target));
+      assert(!value.includes(pair.token));
+      assert(!value.includes('计数器') && !value.includes('demo-counter'));
+      assert.match(value, input ? /逐次确认/ : /只读/);
+    }
+    assert.match(prompt, /截图/);
+    assert(args.includes('window-' + pair.session));
+    assert(args.includes('observe_first=true'));
+    assert(args.includes('release'));
+    assert(args.includes('features.shell_tool=false'));
+    assert.equal(cli.env.RCU_TOKEN, pair.token);
+  }
 });

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { join, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prepare, cliOptions, readPair } from './portable.mjs';
+import { prepare, cliOptions, readPair, connectionPrompt } from './portable.mjs';
 import { verifyBundle } from './verify.mjs';
 import { openMac, checkChat } from './connection.mjs';
 import { runAcceptance } from '../examples/accept.mjs';
@@ -86,7 +86,9 @@ async function signIn(cli) {
 }
 async function remote(options, ssh) {
   if (!existsSync(ssh)) throw Error('ssh_missing');
-  console.log('\n请先在 Mac 双击 Pair-Windows.command。请勿向聊天窗口发送配对文件或密码。');
+  console.log(
+    '\n请先在 Mac 双击 Pair-Windows.command，单窗口也可用 3-Mac-Window.command。请勿向聊天窗口发送配对文件或密码。',
+  );
   const path = (await prompt('把刚收到的 .pair.json 文件拖到此窗口，按回车 > ')).replace(
     /^"(.*)"$/,
     '$1',
@@ -94,16 +96,11 @@ async function remote(options, ssh) {
   if (!isAbsolute(path) || !path.endsWith('.pair.json') || path.startsWith('\\\\'))
     throw Error('invalid_pair');
   const pair = await readPair(path, await prompt('输入 Mac 窗口显示的 12 位校验码 > '));
-  const chat = pair.mode === 'chat';
+  const chat = pair.mode === 'chat' || pair.mode === 'window';
   console.log(
-    '\n目标  ' +
-      pair.ssh.user +
-      ' @ ' +
-      pair.ssh.host +
-      '  |  ' +
-      (chat ? 'Codex 中文对话' : '三轮自动验收'),
+    '\n目标  ' + pair.ssh.user + ' @ ' + pair.ssh.host + '  |  ' + connectionPrompt(pair),
   );
-  console.log('仅操作 Mac 上的隔离计数器。SSH 如需验证，请在 OpenSSH 自己的提示下输入。');
+  console.log('SSH 如需验证，请在 OpenSSH 自己的提示下输入。');
   if (!chat) console.log('本次将建立四次连接。未配置 SSH 密钥时，可能需要多次输入 Mac 账户密码。');
   if ((await prompt('确认目标正确并连接，输入 Y > ')).toUpperCase() !== 'Y')
     throw Error('cancelled');
@@ -149,7 +146,11 @@ async function remote(options, ssh) {
       await checkChat(link, pair);
       console.log('已核对 Mac 和 7 个工具。到期将关闭本次对话连接。');
       console.log(
-        '先问“请只观察计数器，告诉我数字和标识”。再说“继续原会话，点一次加号并核对结果，然后释放”。',
+        pair.mode === 'window'
+          ? pair.input_policy === 'read_only'
+            ? '可以问“只观察授权窗口，描述画面和可用控件，然后释放。”'
+            : '先问“只观察授权窗口，告诉我画面和可用控件，等我确认。” 再明确指示输入或点击。每次都需在 Mac 批准。'
+          : '先问“请只观察计数器，告诉我数字和标识”。再说“继续原会话，点一次加号并核对结果，然后释放”。',
       );
       link.exit.then(stop);
       const code = await run(cliOptions(options, { pair, port: link.port }), [], abort.signal);

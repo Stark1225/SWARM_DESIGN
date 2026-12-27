@@ -1,6 +1,6 @@
 {
   "name": "swarm-remote-computer-use",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -32,6 +32,7 @@
     "check": "npm run build && npm run typecheck && node scripts/openapi.ts --check && npm test",
     "pair:windows": "npm run build && node scripts/windows-host.mjs",
     "test:windows": "npm run build && node --test test/windows.integration.mjs",
+    "test:windows:window": "npm run build && node --test test/windows-window.integration.mjs",
     "pack:windows": "python3 scripts/package-windows.py"
   },
   "dependencies": {

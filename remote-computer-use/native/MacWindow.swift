@@ -19,7 +19,7 @@ final class MacWindow: Desktop {
         self.windowID = windowID
     }
 
-    static func windows(for bundleID: String, includePanels: Bool = false) async throws -> [SCWindow] {
+    static func windows(for bundleID: String?, includePanels: Bool = false) async throws -> [SCWindow] {
         guard CGPreflightScreenCaptureAccess() else { throw DriverError.capturePermission }
         let contents: SCShareableContent
         do {
@@ -27,7 +27,7 @@ final class MacWindow: Desktop {
                 true, onScreenWindowsOnly: true)
         } catch { throw DriverError.captureFailed }
         return contents.windows.filter {
-            $0.owningApplication?.bundleIdentifier == bundleID && $0.isOnScreen
+            (bundleID == nil || $0.owningApplication?.bundleIdentifier == bundleID) && $0.isOnScreen
                 && (includePanels || $0.windowLayer == 0)
                 && $0.frame.width > 1 && $0.frame.height > 1
         }

@@ -1,8 +1,9 @@
 import AppKit
 
-// Independent native app for the explicit integration test. It has no control socket.
+// Standalone app for practice and integration tests. It has no control socket.
 @main @MainActor
 final class WindowTest: NSObject, NSApplicationDelegate {
+    private let practice = CommandLine.arguments.dropFirst().elementsEqual(["--practice"])
     private let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 480, height: 240),
         styleMask: [.titled], backing: .buffered, defer: false)
@@ -25,8 +26,20 @@ final class WindowTest: NSObject, NSApplicationDelegate {
         FileHandle.standardOutput.write(encoded)
     }
 
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window.title = "SWARM_DESIGN · 独立窗口联调"
+        if practice {
+            window.styleMask.insert(.closable)
+            // EOF ends the practice app even after an unexpected launcher exit.
+            FileHandle.standardInput.readabilityHandler = { handle in
+                if handle.availableData.isEmpty {
+                    handle.readabilityHandler = nil
+                    Task { @MainActor in NSApp.terminate(nil) }
+                }
+            }
+        }
+        window.title = practice ? "SWARM_DESIGN · 独立测试窗口" : "SWARM_DESIGN · 独立窗口联调"
         window.collectionBehavior = [.canJoinAllApplications, .fullScreenAuxiliary]
         window.center()
         let challenge = String(UUID().uuidString.prefix(8))
@@ -54,6 +67,11 @@ final class WindowTest: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             try? await Task.sleep(for: .milliseconds(550))
+            if practice {
+                emit(["ready": true, "pid": ProcessInfo.processInfo.processIdentifier,
+                    "window_id": window.windowNumber])
+                return
+            }
             emit([
                 "pid": ProcessInfo.processInfo.processIdentifier, "window_id": window.windowNumber,
                 "ready": true, "challenge": challenge, "key": window.isKeyWindow,
@@ -99,6 +117,6 @@ final class WindowTest: NSObject, NSApplicationDelegate {
         count += 1
         let code = String(UUID().uuidString.prefix(8))
         value.stringValue = "\(count)    ·    \(code)"
-        emit(["count": count, "code": code, "note": note.stringValue])
+        if !practice { emit(["count": count, "code": code, "note": note.stringValue]) }
     }
 }

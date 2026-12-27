@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
-import { userInfo } from 'node:os';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { temporaryHost } from './accept-support.ts';
-import { sshFixture } from './ssh.ts';
+import { windowsSSH as setup } from './windows-ssh.mjs';
 import { runAcceptance } from '../examples/accept.mjs';
 import { runHost } from '../scripts/accept-host.ts';
 import { prepare, cliOptions, pairCode, readPair } from '../windows/portable.mjs';
@@ -12,23 +11,6 @@ import { connectCodex } from './codex-client.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { openMac, checkChat } from '../windows/connection.mjs';
-
-async function setup(t, host) {
-  const caller = await sshFixture(t, host);
-  const pub = async (name) =>
-    (await readFile(join(caller.dir, name + '.pub'), 'utf8')).trim().split(' ')[1];
-  const port = Number(
-    (await readFile(join(caller.dir, 'sshd_config'), 'utf8')).match(/^Port (\d+)/m)[1],
-  );
-  const ssh = { host: '127.0.0.1', user: userInfo().username, port, key: await pub('host') };
-  const options = {
-    file: '/usr/bin/ssh',
-    env: { PATH: '/usr/bin:/bin', HOME: caller.dir, LC_ALL: 'C' },
-    data: caller.dir,
-    identity: join(caller.dir, 'caller'),
-  };
-  return { caller, ssh, options, pub };
-}
 
 test(
   'native OpenSSH launch rejects a wrong pin, then completes three HTTP/MCP rounds without a shell',

@@ -74,7 +74,23 @@ struct Driver {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let args = Array(CommandLine.arguments.dropFirst())
         let desktop: any Desktop
-        if args == ["doctor"] {
+        if args.first == "pick-window", args.count == 1 || args.count == 2 {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.finishLaunching()
+            do {
+                let selection = try await pickWindow(bundleID: args.count == 2 ? args[1] : nil)
+                try write(selection)
+            } catch let e as DriverError {
+                try? write(["error": e.rawValue])
+            } catch {
+                try? write(["error": DriverError.unavailable.rawValue])
+            }
+            return
+        } else if args == ["approve"] {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            OperatorPanel.present()
+            return
+        } else if args == ["doctor"] {
             try? write(permissions())
             return
         } else if args.count == 2, args[0] == "windows" {

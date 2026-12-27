@@ -44,3 +44,57 @@ test('mode and network choice are independent and invalid choices are retried', 
   assert.equal((await select(['0'])).selected, undefined);
   assert.equal((await select(['２', ''])).selected.mode, 'chat');
 });
+
+test('the first 3 and direct window shortcut select a separate real Mac window flow', async () => {
+  const menu = await select(['3', '']);
+  assert.equal(menu.selected.mode, 'window');
+  assert.match(menu.prompts[0], /3.*单窗口/);
+  const direct = await select([''], undefined, 'window');
+  assert.deepEqual(menu.selected, direct.selected);
+  assert.equal(direct.prompts.length, 1);
+  assert.match(direct.prompts[0], /单窗口/);
+  assert.doesNotMatch(direct.prompts[0], /隔离计数器/);
+});
+
+test('sharing starts only with explicit local consent, defaults to a read-only practice app and never falls back on cancellation', async () => {
+  const { chooseWindow } = await import('../scripts/windows-host.mjs');
+  const target = { bundleId: 'local.swarm.WindowTest', pid: 111, windowId: 42 };
+  const run = async (
+    replies,
+    permissions = { screen_recording: true, accessibility: true },
+    selection = target,
+  ) => {
+    const prompts = [];
+    const result = await chooseWindow({
+      permissions,
+      pick: async () => selection,
+      answer: async (text) => {
+        prompts.push(text);
+        assert(replies.length, 'unexpected question');
+        return replies.shift();
+      },
+    });
+    return { result, prompts };
+  };
+  assert.equal((await run(['', '', ''])).result, undefined);
+  const basic = await run(['', '', 'y'], { screen_recording: true, accessibility: false });
+  assert.deepEqual(basic.result, { source: 'practice', policy: 'read_only' });
+  assert.match(basic.prompts.at(-1), /截图/);
+  assert.match(basic.prompts.at(-1), /只读/);
+  const input = await run(['2', '2', 'Y']);
+  assert.deepEqual(input.result, { source: 'selected', target, policy: 'confirm_each' });
+  assert.match(input.prompts.at(-1), /local.swarm.WindowTest:111:42/);
+  assert.match(input.prompts.at(-1), /逐次确认/);
+  assert.equal((await run(['2'], undefined, null)).result, undefined);
+  assert.equal((await run(['0'])).result, undefined);
+  assert.equal((await run(['1', '0'])).result, undefined);
+  await assert.rejects(
+    run([], { screen_recording: false, accessibility: true }),
+    /screen_recording_required/,
+  );
+  await assert.rejects(
+    run(['1', '2'], { screen_recording: true, accessibility: false }),
+    /accessibility_required/,
+  );
+  await assert.rejects(run(['2'], undefined, { ...target, windowId: 0 }), /target_unavailable/);
+});

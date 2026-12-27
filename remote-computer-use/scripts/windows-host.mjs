@@ -1,4 +1,4 @@
-// macOS operator helper. Uses an existing system SSH login and a local-only demo.
+// macOS operator helper. Uses an existing system SSH login and only the local operator’s chosen target.
 import { networkInterfaces, userInfo } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -7,7 +7,10 @@ import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { createConnection } from 'node:net';
+import { targetSchema } from '../src/native.ts';
 import { runHost } from './accept-host.ts';
+import { approveWindow, operatorCommand } from './operator.mjs';
+import { startPractice } from './practice-window.mjs';
 import { pairCode, parsePair, privateAddress } from '../windows/portable.mjs';
 
 function sshAvailable(address) {
@@ -24,16 +27,17 @@ function sshAvailable(address) {
   });
 }
 
-const labels = { accept: '1 · 自动验收', chat: '2 · Codex 中文对话' };
+const labels = { accept: '1 · 自动验收', chat: '2 · Codex 中文对话', window: '3 · Mac 单窗口' };
 
 export async function choosePairing({ answer, addresses, user, mode }) {
-  if (mode !== undefined && !['accept', 'chat'].includes(mode)) throw Error('configuration');
+  if (mode !== undefined && !Object.hasOwn(labels, mode)) throw Error('configuration');
   while (!mode) {
     const choice = (
       await answer(
         '\n  1   自动验收       三轮测试，无需登录 Codex\n' +
           '  2   Codex 中文对话  在 Windows 上用中文操作隔离计数器\n' +
-          '  0   退出\n\n选择模式，输入 1 或 2 再回车 > ',
+          '  3   Mac 单窗口     选择独立测试窗口或已有应用，默认只读\n' +
+          '  0   退出\n\n选择模式，输入 1、2 或 3 再回车 > ',
       )
     )
       .trim()
@@ -41,6 +45,7 @@ export async function choosePairing({ answer, addresses, user, mode }) {
     if (choice === '0') return;
     if (choice === '1') mode = 'accept';
     if (choice === '2') mode = 'chat';
+    if (choice === '3') mode = 'window';
   }
   if (!addresses.length) throw Error('lan');
   let host = addresses.length === 1 ? addresses[0] : undefined;
@@ -75,6 +80,46 @@ export async function choosePairing({ answer, addresses, user, mode }) {
   return { mode, host, user: account };
 }
 
+export async function chooseWindow({ answer, permissions, pick }) {
+  if (permissions.screen_recording !== true) throw Error('screen_recording_required');
+  async function menu(question) {
+    while (true) {
+      const value = (await answer(question)).trim().normalize('NFKC') || '1';
+      if (['0', '1', '2'].includes(value)) return value;
+    }
+  }
+  const source = await menu(
+    '\n  1   打开独立测试窗口（推荐）    用按钮和输入框练习\n' +
+      '  2   从 Mac 已打开的窗口中选择    只选可分享内容的应用\n' +
+      '  0   退出\n\n选择窗口，回车用 1 > ',
+  );
+  if (source === '0') return;
+  const target = source === '2' ? await pick() : undefined;
+  if (source === '2' && !target) return;
+  if (target && !targetSchema.safeParse(target).success) throw Error('target_unavailable');
+  const access = await menu(
+    '\n  1   只读观察（默认）\n' +
+      '  2   逐次确认，最多两次输入。每次都需在本机批准\n' +
+      '  0   退出\n\n选择权限，回车用 1 > ',
+  );
+  if (access === '0') return;
+  if (access === '2' && permissions.accessibility !== true) throw Error('accessibility_required');
+  const policy = access === '2' ? 'confirm_each' : 'read_only';
+  const label = target
+    ? [target.bundleId, target.pid, target.windowId].join(':')
+    : 'SWARM 独立测试窗口';
+  const consent = await answer(
+    '\n授权目标  ' +
+      label +
+      '\n授权范围  ' +
+      (access === '2' ? '逐次确认（最多两次）' : '只读观察') +
+      '\n截图将发给 Windows 和当前 Codex 会话处理。请勿选择含隐私、密码或支付信息的窗口。' +
+      '\n只允许本次任务。换标签页也会改变共享内容。输入 Y 同意并生成配对，其他输入取消 > ',
+  );
+  if (consent.trim().toUpperCase() !== 'Y') return;
+  return target ? { source: 'selected', target, policy } : { source: 'practice', policy };
+}
+
 async function choose(mode) {
   const addresses = [
     ...new Set(
@@ -86,7 +131,7 @@ async function choose(mode) {
   ];
   const term = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    console.log('\nSWARM_DESIGN · Windows 配对  |  只开放隔离计数器，限时 10 分钟');
+    console.log('\nSWARM_DESIGN · Windows 配对  |  仅限本次授权，最长 10 分钟');
     console.log('本程序使用已授权的 Mac 远程登录，不会修改系统设置。');
     const selected = await choosePairing({
       answer: (text) => term.question(text),
@@ -101,7 +146,17 @@ async function choose(mode) {
     const pub = await readFile('/etc/ssh/ssh_host_ed25519_key.pub', 'utf8').catch(() => '');
     const [type, key] = pub.trim().split(/\s+/);
     if (type !== 'ssh-ed25519' || !key) throw Error('ssh');
-    return { mode: selected.mode, ssh: { host, user, port: 22, key } };
+    const options = { mode: selected.mode, ssh: { host, user, port: 22, key } };
+    if (selected.mode !== 'window') return options;
+    const selection = await chooseWindow({
+      answer: (text) => term.question(text),
+      permissions: operatorCommand('doctor'),
+      pick: () => {
+        const chosen = operatorCommand('pick-window');
+        return chosen.cancelled ? undefined : chosen;
+      },
+    });
+    if (selection) return { ...options, selection };
   } finally {
     term.close();
     process.stdin.pause();
@@ -122,40 +177,130 @@ function showChatStep(operation, count) {
   console.log(messages[operation]);
 }
 
+function showWindowStep(operation) {
+  const messages = {
+    identify: 'Windows 已连接。请切回选中的 Mac 窗口，保持可见。',
+    acquire: '单窗口任务已开始，有效期最多三分钟。',
+    resume: '已接续原窗口任务。',
+    observe: '已返回所选窗口的截图。',
+    act: '本次输入已执行，请根据新画面核实结果。',
+    receipt: '已返回操作回执。',
+    release: '任务已释放，正在关闭本次共享。',
+  };
+  console.log(messages[operation]);
+}
+
+function showWindowError(code) {
+  const notices = {
+    resume_required: '已阻止输入。请接续刚才的任务，重新观察后再操作。',
+    observation_required: '接续前请先观察授权窗口。',
+    read_only: '这是只读共享，未执行输入。',
+    not_foreground: '目标窗口不在前台。请把它切回前台，再检查画面。',
+    focus_changed: '焦点发生变化，操作已停止。',
+    stale_frame: '画面已变化，旧截图失效。请重新观察。',
+    window_mismatch: '检测到窗口不匹配。请检查遮挡或重叠，必要时重新配对。',
+    target_obstructed: '控件被遮挡，请检查目标窗口。',
+    target_unavailable: '目标窗口已不可用。请重新选择窗口和配对。',
+    approval_denied: '未获批准或确认超时。没有执行该次输入。',
+    unsupported_control: '目标位置不支持这项操作。仅支持标准按钮及可写的普通文本框。',
+    action_limit: '已达到本次操作上限，请核对画面并结束任务。',
+    outcome_unknown: '无法确定操作是否已生效。请先在 Mac 核对结果，不要重复操作。',
+  };
+  console.error(
+    Object.hasOwn(notices, code) ? notices[code] : '本次请求未完成。请在 Windows 查看错误类型。',
+  );
+}
+
 async function main() {
   const { values } = parseArgs({ options: { mode: { type: 'string' } } });
   const options = await choose(values.mode);
   if (!options) return;
-  const result = await runHost(
-    { ...options, ttl: 600, port: 7821, onChatStep: showChatStep },
-    async ({ pair, expires_at }) => {
-      const raw = await readFile(pair, 'utf8');
-      parsePair(raw);
-      const code = pairCode(raw).match(/.{4}/g).join('-');
-      console.log('\n配对已就绪    ' + labels[options.mode]);
-      console.log('请通过私密渠道仅把下方文件传到自己的 Windows 电脑。');
-      console.log(resolve(pair));
-      console.log('\n在 Windows 双击 2-Mac.cmd，按提示输入本机校验码  ' + code);
+  const { mode, ssh, selection } = options;
+  const practice = selection?.source === 'practice' ? await startPractice() : undefined;
+  try {
+    const target = practice?.target ?? selection?.target;
+    if (mode === 'window') {
+      if (!target) throw Error('target_unavailable');
+      const current = operatorCommand('windows', target.bundleId);
+      if (!current.windows.some((w) => w.pid === target.pid && w.window_id === target.windowId))
+        throw Error('target_unavailable');
+    }
+    const window = target
+      ? {
+          target,
+          policy: selection.policy,
+          approve: selection.policy === 'confirm_each' ? approveWindow : undefined,
+        }
+      : undefined;
+    const result = await runHost(
+      {
+        mode,
+        ssh,
+        window,
+        signal: practice?.signal,
+        ttl: 600,
+        port: 7821,
+        onChatStep: window ? showWindowStep : showChatStep,
+        onWindowError: showWindowError,
+      },
+      async ({ pair, expires_at }) => {
+        const raw = await readFile(pair, 'utf8');
+        const scope = parsePair(raw);
+        const code = pairCode(raw).match(/.{4}/g).join('-');
+        console.log('\n配对已就绪    ' + labels[options.mode]);
+        if (window) {
+          console.log(
+            '授权窗口  ' +
+              scope.target +
+              '    ' +
+              (scope.input_policy === 'read_only' ? '只读' : '逐次确认'),
+          );
+          console.log('Windows 端需 v0.6.0 或更新版本。传好文件后请切回所选窗口，保持在前台。');
+        }
+        console.log('请通过私密渠道仅把下方文件传到自己的 Windows 电脑。');
+        console.log(resolve(pair));
+        console.log('\n在 Windows 双击 2-Mac.cmd，按提示输入本机校验码  ' + code);
+        console.log(
+          window
+            ? 'Windows 应显示“Mac 单窗口”。请核对目标与权限后确认。'
+            : options.mode === 'chat'
+              ? 'Windows 应显示“Codex 中文对话”。确认后在 Windows 的 Codex 中提问。'
+              : 'Windows 应显示“三轮自动验收”。确认后自动执行三轮。',
+        );
+        console.log('配对到期时间  ' + new Date(expires_at).toLocaleTimeString('zh-CN'));
+        console.log('请保持本窗口打开，关闭窗口将结束配对。按 Control+C 可提前停止。');
+        console.log('正在等待 Windows 连接…');
+        spawnSync('/usr/bin/open', ['-R', resolve(pair)], { stdio: 'ignore' });
+      },
+    );
+    if (window) {
       console.log(
-        options.mode === 'chat'
-          ? 'Windows 应显示“Codex 中文对话”。确认后在 Windows 的 Codex 中提问。'
-          : 'Windows 应显示“三轮自动验收”。确认后自动执行三轮。',
+        result.status === 'released'
+          ? '本次单窗口任务已结束，配对已撤销。'
+          : result.status === 'expired'
+            ? '本次单窗口共享已到期。'
+            : '已取消单窗口共享。',
       );
-      console.log('配对到期时间  ' + new Date(expires_at).toLocaleTimeString('zh-CN'));
-      console.log('请保持本窗口打开，关闭窗口将结束配对。按 Control+C 可提前停止。');
-      console.log('正在等待 Windows 连接…');
-      spawnSync('/usr/bin/open', ['-R', resolve(pair)], { stdio: 'ignore' });
-    },
-  );
-  if (options.mode === 'chat') {
-    console.log('对话配对已关闭。');
-  } else if (result.status === 'passed') {
-    console.log('Mac 端已完成 3/3 轮。收到 Windows 端的 .caller.json 后可运行以下核对命令。');
-    console.log(result.verify);
-  } else console.log('验收已结束  ' + result.status);
+    } else if (options.mode === 'chat') {
+      console.log('对话配对已关闭。');
+    } else if (result.status === 'passed') {
+      console.log('Mac 端已完成 3/3 轮。收到 Windows 端的 .caller.json 后可运行以下核对命令。');
+      console.log(result.verify);
+    } else console.log('验收已结束  ' + result.status);
+  } finally {
+    await practice?.close();
+  }
 }
 const errors = {
-  configuration: '请选择自动验收或 Codex 中文对话。',
+  screen_recording_required:
+    '请在 Mac 的“系统设置 → 隐私与安全性 → 屏幕与系统音频录制”中核对运行启动器的终端权限。授权后重新启动终端。',
+  accessibility_required:
+    '逐次确认输入需要终端的“辅助功能”权限。请核对“系统设置 → 隐私与安全性 → 辅助功能”，也可选择只读观察。',
+  target_unavailable: '没有可用的目标窗口。请确保目标应用已打开且窗口未最小化，再重新选择。',
+  practice_failed: '独立测试窗口启动失败。请检查 Swift 编译环境，重新运行启动器。',
+  driver_unavailable: '无法启动 Mac 窗口选择器，请检查电脑端构建及图形登录。',
+  capture_failed: '无法读取可选窗口列表，请核对终端的屏幕录制权限。',
+  configuration: '请选择自动验收、Codex 中文对话或 Mac 单窗口。',
   ssh: '未检测到已开启的 Mac 远程登录或 Ed25519 主机公钥。请在系统设置的“通用 → 共享 → 远程登录”中核对授权。仅使用 Windows CLI 无需开启它。',
   lan: '请选择本机有效的内网 IPv4 地址，并确认两台电脑在受信任的同一内网。',
   invalid_pair: '请检查 Mac 短用户名和本机 SSH 公钥。',

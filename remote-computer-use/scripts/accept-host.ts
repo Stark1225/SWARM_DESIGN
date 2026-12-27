@@ -4,30 +4,55 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Acceptance, type End } from '../src/acceptance.ts';
 import { serve, type Endpoint } from '../src/http.ts';
-import { Computer, type Operation } from '../src/computer.ts';
-import type { Frame } from '../src/native.ts';
+import { Computer, checked, inputs, type Operation, type Approve } from '../src/computer.ts';
+import { Fault } from '../src/errors.ts';
+import { targetSchema, type Frame, type WindowTarget } from '../src/native.ts';
 
 type HostRun = {
   dir?: string;
   port: number;
   ttl: number;
-  mode: 'accept' | 'chat';
+  mode: 'accept' | 'chat' | 'window';
+  window?: { target: WindowTarget; policy?: 'read_only' | 'confirm_each'; approve?: Approve };
   ssh?: { host: string; port: number; user: string; key: string };
   signal?: AbortSignal;
   onChatStep?: (operation: Operation, count?: number) => void;
+  onWindowError?: (code: string) => void;
 };
 type Ready = { status: 'ready'; pair: string; port: number; expires_at: number };
 
-// Report only completed demonstration operations to the operator. A preflight
+// Report only completed operations to the operator. A preflight
 // may identify the host more than once. Never forward a frame, token or binding.
-function chatEndpoint(session: string, progress: HostRun['onChatStep']): Endpoint {
-  const computer = new Computer({ envId: 'demo-' + session, backend: 'demo', maxActions: 1 });
+function chatEndpoint(
+  computer: Computer,
+  { onChatStep: progress, onWindowError }: Pick<HostRun, 'onChatStep' | 'onWindowError'>,
+  finish?: (reason: 'expired' | 'released') => void,
+): Endpoint {
   let connected = false;
+  let deadline: NodeJS.Timeout | undefined;
   return {
-    revoke: () => computer.revoke(),
+    revoke() {
+      clearTimeout(deadline);
+      computer.revoke();
+    },
     async call(operation, params, caller, via) {
-      const result = await computer.call(operation, params, caller);
-      if (via === 'mcp' && (operation !== 'identify' || !connected)) {
+      // A window share grants a single lease. The client cannot skip the read-only first turn.
+      if (finish && operation === 'acquire') {
+        if (deadline) throw new Fault('busy');
+        params = { ...checked(inputs.acquire, params), observe_first: true };
+      }
+      const result = await computer.call(operation, params, caller).catch((error: unknown) => {
+        if (finish && error instanceof Fault) onWindowError?.(error.message);
+        throw error;
+      });
+      if (finish && operation === 'acquire') {
+        deadline = setTimeout(() => finish('expired'), Number(result.expires_at) - Date.now());
+      }
+      if (finish && operation === 'release') finish('released');
+      if (
+        (via === 'mcp' || (finish && operation !== 'identify')) &&
+        (operation !== 'identify' || !connected)
+      ) {
         if (operation === 'identify') connected = true;
         const count = operation === 'observe' ? (result.demo as Frame['demo'])?.count : undefined;
         progress?.(operation, count);
@@ -62,7 +87,9 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     !Number.isInteger(options.ttl) ||
     options.ttl < 1 ||
     options.ttl > 600 ||
-    (options.mode === 'chat' && !options.ssh)
+    !['accept', 'chat', 'window'].includes(options.mode) ||
+    (options.mode !== 'accept' && !options.ssh) ||
+    (options.mode === 'window') !== (options.window !== undefined)
   )
     throw Error('configuration');
   const session = randomUUID();
@@ -74,16 +101,51 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
       throw Error('private_directory');
   }
-  const prefix = options.ssh ? (options.mode === 'chat' ? 'Codex-Chat-' : 'Auto-Check-') : '';
+  const target = targetSchema.safeParse(options.window?.target);
+  const policy = options.window?.policy === undefined ? 'read_only' : options.window.policy;
+  const confirm = policy === 'confirm_each';
+  if (
+    options.mode === 'window' &&
+    (!target.success ||
+      !['read_only', 'confirm_each'].includes(policy) ||
+      (confirm
+        ? typeof options.window?.approve !== 'function'
+        : options.window?.approve !== undefined))
+  )
+    throw Error('configuration');
+  const window = options.mode === 'window' ? target.data : undefined;
+  const prefix = window
+    ? confirm
+      ? 'Mac-Window-Confirm-'
+      : 'Mac-Window-Read-'
+    : options.ssh
+      ? options.mode === 'chat'
+        ? 'Codex-Chat-'
+        : 'Auto-Check-'
+      : '';
   const pair = dir + '/' + prefix + session + '.pair.json';
   const report = dir + '/' + session + '.host.json';
   const expires_at = Date.now() + options.ttl * 1000;
-  const end = Promise.withResolvers<End>();
+  const end = Promise.withResolvers<End | 'released'>();
   const trial =
     options.mode === 'accept' ? new Acceptance(session, expires_at, end.resolve) : undefined;
+  const computer = window
+    ? new Computer({
+        envId: 'window-' + session,
+        backend: 'macos',
+        target: window,
+        maxActions: confirm ? 2 : 0,
+        approve: options.window?.approve,
+      })
+    : undefined;
   const host = await serve(
     { port: options.port, token },
-    trial ?? chatEndpoint(session, options.onChatStep),
+    trial ??
+      chatEndpoint(
+        computer ?? new Computer({ envId: 'demo-' + session, backend: 'demo', maxActions: 1 }),
+        options,
+        window ? end.resolve : undefined,
+      ),
   );
   const cancel = () => end.resolve('cancelled');
   process.on('SIGINT', cancel);
@@ -92,13 +154,23 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
   options.signal?.addEventListener('abort', cancel, { once: true });
   if (options.signal?.aborted) cancel();
   const timer = setTimeout(() => end.resolve('expired'), expires_at - Date.now());
-  let status: End = 'failed';
+  let status: End | 'released' = 'failed';
   let created = false;
   try {
     const port = Number(new URL(host.url).port);
-    const header = options.ssh
-      ? { format: 'swarm-windows-v1', mode: options.mode, ssh: options.ssh }
-      : { format: 'rcu-pair-v1' };
+    const info = await computer?.call('identify', {});
+    const header = info
+      ? {
+          format: 'swarm-windows-v2',
+          mode: 'window',
+          ssh: options.ssh,
+          target: info.target,
+          input_policy: info.input_policy,
+          max_actions: info.max_actions,
+        }
+      : options.ssh
+        ? { format: 'swarm-windows-v1', mode: options.mode, ssh: options.ssh }
+        : { format: 'rcu-pair-v1' };
     await writeFile(pair, JSON.stringify({ ...header, session, token, port, expires_at }) + '\n', {
       flag: 'wx',
       mode: 0o600,
@@ -112,7 +184,7 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     process.off('SIGTERM', cancel);
     process.off('SIGHUP', cancel);
     options.signal?.removeEventListener('abort', cancel);
-    await host.close(status === 'passed' || status === 'cancelled');
+    await host.close(status === 'passed' || status === 'cancelled' || status === 'released');
     if (created)
       await unlink(pair).catch((e) => {
         if (e.code !== 'ENOENT') throw e;

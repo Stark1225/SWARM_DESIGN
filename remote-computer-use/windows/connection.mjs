@@ -1,3 +1,4 @@
+import { chatScope } from './portable.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { promisify } from 'node:util';
@@ -212,11 +213,21 @@ export async function openMac(pair, options, signal) {
 }
 
 export async function checkChat(link, pair) {
-  check(pair.mode === 'chat', 'wrong_mode');
+  const expected = chatScope(pair);
   const match = (info) => {
-    check(info.version === '1' && info.env_id === 'demo-' + pair.session, 'wrong_environment');
-    check(info.backend === 'demo' && info.target === 'demo-counter', 'wrong_target');
-    check(info.input_policy === 'demo_auto' && info.max_actions === 1, 'wrong_policy');
+    check(info?.version === '1' && info.env_id === expected.env_id, 'wrong_environment');
+    check(info.backend === expected.backend && info.target === expected.target, 'wrong_target');
+    check(
+      info.input_policy === expected.input_policy && info.max_actions === expected.max_actions,
+      'wrong_policy',
+    );
+    const actions = expected.max_actions ? ['click', 'set_text'] : [];
+    check(
+      Array.isArray(info.actions) &&
+        info.actions.length === actions.length &&
+        actions.every((a) => info.actions.includes(a)),
+      'wrong_policy',
+    );
   };
   match(await link.http('identify'));
   await link.initialize();

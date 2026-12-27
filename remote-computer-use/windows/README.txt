@@ -1,7 +1,7 @@
-SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.5.2
+SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.6.0
 
-已有 Windows v0.5.1 可继续用原来的 2-Mac.cmd。Mac v0.5.2 提供直接进入对话的启动器。
-已通过三轮验收时，请按第三节重新生成对话文件。
+已有标准 v0.5.x 时，关闭旧启动器，把六文件更新包直接解压到同时有 2-Mac.cmd 和 runtime 的目录。
+覆盖同名文件，双击 3-Check.cmd 检查 v0.6.0。旧版不认识 Mac-Window 配对文件。
 
 完整包请在资源管理器里选择“全部解压”。建议放在当前用户的本地目录，如文档中的 SWARM-CLI。
 请从解压后的文件夹运行。包内已带 Codex CLI、Node.js 和中文启动器，无需安装 npm、Git 或 WSL。
@@ -24,8 +24,9 @@ SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.5.2
 
   1. 确保两台电脑处于同一可信内网。Mac 需允许该账户使用 SSH 远程登录。
      Windows 需有系统的 OpenSSH 客户端。缺少时从“设置 → 可选功能”添加 OpenSSH 客户端。
-  2. 在 Mac 项目的 remote-computer-use 目录双击 2-Codex-Chat.command，直接进入对话配对。
-     也可以双击 Pair-Windows.command，第一屏选 1 三轮验收或 2 Codex 中文对话。
+  2. Mac 端双击 Pair-Windows.command。模式 3 为真实应用单窗口，详见第四节。
+     使用隔离计数器时可双击 2-Codex-Chat.command，直接进入计数器对话。
+     也可以在配对菜单第一屏选 1 三轮验收或 2 计数器中文对话。
      只有一个内网地址时自动选取。确认获准的 Mac 短用户名，按回车使用当前账户。保持窗口打开。
      对话文件以 Codex-Chat- 开头，验收文件以 Auto-Check- 开头。每次配对应使用新生成的文件。
   3. 只通过私密渠道把 Mac 选中的 .pair.json 文件复制到 Windows 本机用户目录。
@@ -40,11 +41,30 @@ SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.5.2
      然后说“继续原会话，点一次加号并核对结果，然后释放”。两轮间请勿超过三分钟。
      Mac 窗口可以核对计数器从 0 到 1 的变化及任务释放。
 
-配对仅供隔离计数器演示，不会开放真实 Mac 桌面。配对最多十分钟，Mac 按 Control+C 可提前结束。
+模式 1、2 仅供隔离计数器演示。配对最多十分钟，Mac 配对终端按 Control+C 可提前结束。
 不要把 .pair.json、登录缓存、密码或 SSH 私钥发到聊天、公共仓库和工单。结束后删除配对副本。
 SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登录。
 
-四　自检、更新与退出
+四　我想用中文观察或操作一个 Mac 窗口
+
+  1. 使用第三节的 SSH 和网络准备。在 Mac 双击 3-Mac-Window.command，确认短用户名。
+  2. 目标选 1 打开独立测试窗口，或选 2 从本机选择一个已有的普通应用窗口。
+     权限选 1 只读（默认），或选 2 逐次确认。检查目标和权限后输入 Y。
+     只读也会向 Windows 和 Codex 会话传输所选窗口的截图。请勿共享含隐私或密码的内容。
+  3. 仅私下传送新生成的 Mac-Window-Read- 或 Mac-Window-Confirm- 开头的 .pair.json。
+     Mac 端保留终端，将目标窗口切回前台。保持可见，不要切换标签页或移动窗口。
+  4. Windows 双击 2-Mac.cmd，拖入文件，回车并填写 Mac 的校验码。
+     确认“Mac 单窗口”、目标、账户和权限都正确再输入 Y，按系统 SSH 提示完成登录。
+  5. 只读可问“只观察当前窗口，描述内容和控件，然后释放任务”。
+     在独立测试窗口并开启逐次确认时，用同一对话先后说下面两句。
+     “只观察测试窗口，告诉我数字和标识，保留任务等我确认。”
+     “接续原任务，重新观察。在文本框写入 SWARM 中文测试，核对回执和画面。
+       写入成功后只点一次加号，再核对回执和新画面，报告最终数字和文字，然后释放。失败时不要重试。”
+  6. Mac 按红圈和待写入文字确认每一步。文字会替换文本框全部内容。25 秒未批准自动拒绝。
+     每次单窗口配对仅一个任务，三分钟内最多两次输入请求。结束后请删除 Windows 配对文件。
+     画面通过 MCP 返回给 Codex。结果不确定时请先检查 Mac，避免重复点击。
+
+五　自检、更新与退出
 
 双击 3-Check.cmd 核对包内文件、程序版本与 SSH 客户端。自检不登录、不访问 Mac、不调用模型。
 如果安全软件拦截，请核对压缩包 SHA-256 和来源，保留系统防护。不要单独拖出 exe 或 cmd 使用。
@@ -53,5 +73,5 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
 请不要转发 %LOCALAPPDATA%\SWARM_DESIGN 目录。只可分发最初的 ZIP。
 
 构建来源和版本见 bundle.json。随附软件的许可与声明见 licenses 和运行程序的 voice 目录。
-使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.2/remote-computer-use/WINDOWS.md
+使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.0/remote-computer-use/WINDOWS.md
 Codex CLI  https://learn.chatgpt.com/docs/cli

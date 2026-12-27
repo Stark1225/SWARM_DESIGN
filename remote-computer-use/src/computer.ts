@@ -38,10 +38,11 @@ export type Binding = z.infer<typeof inputs.acquire>;
 export type Approve = (
   intent: Readonly<ActRequest & Binding>,
   signal: AbortSignal,
+  png: string,
 ) => Promise<boolean>;
 
 // Always settle a pending approval on disconnect, even if a custom approver ignores the signal.
-function confirm(approve: Approve, intent: ActRequest & Binding, signal: AbortSignal) {
+function confirm(approve: Approve, intent: ActRequest & Binding, signal: AbortSignal, png: string) {
   if (signal.aborted) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => {
     function finish(value: boolean) {
@@ -53,7 +54,7 @@ function confirm(approve: Approve, intent: ActRequest & Binding, signal: AbortSi
     }
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      void approve(intent, signal).then(finish, cancel);
+      void approve(intent, signal, png).then(finish, cancel);
     } catch {
       cancel();
     }
@@ -84,7 +85,7 @@ type Lease = Binding & {
   awaitingResume: boolean;
   remaining: number;
   abort: AbortController;
-  frame?: Pick<Frame, 'frame_id' | 'width' | 'height'>;
+  frame?: Pick<Frame, 'frame_id' | 'width' | 'height' | 'png_base64'>;
 };
 
 export class Computer {
@@ -173,7 +174,13 @@ export class Computer {
             throw new Fault('window_mismatch');
           }
           const { frame_id, width, height } = image;
-          lease.frame = { frame_id, width, height };
+          // Keep only the current operator preview, never the image in a receipt.
+          lease.frame = {
+            frame_id,
+            width,
+            height,
+            png_base64: this.#config.approve ? image.png_base64 : '',
+          };
           return image;
         } finally {
           lease.busy = false;
@@ -206,6 +213,7 @@ export class Computer {
     if (!this.#maxActions) throw new Fault('read_only', 403);
     if (!lease.remaining) throw new Fault('action_limit', 403);
     // Reserve synchronously before sending input to the OS. Retries cannot cross this point.
+    const preview = lease.frame.png_base64;
     const entry = this.#receipts.begin(request);
     lease.remaining--;
     lease.busy = true;
@@ -222,6 +230,7 @@ export class Computer {
           this.#config.approve,
           { env_id, run_id, thread_id, target, ...request },
           signal,
+          preview,
         );
         this.#active(lease_id);
         if (caller?.aborted) throw new Fault('request_cancelled');

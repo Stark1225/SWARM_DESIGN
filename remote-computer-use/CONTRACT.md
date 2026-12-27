@@ -17,9 +17,19 @@
 
 从 v0.3.0 起提供独立的 [SSH 转发脚本](examples/tunnel.sh)和[预检客户端](examples/preflight.mjs)。预检只调用 `identify`，按调用方已登记的环境标识、精确目标和策略核验。本版没有新增 HTTP 路由或 MCP 工具。SSH 身份验证与电脑端令牌均须通过。
 
+## Windows 单窗口配对
+
+v0.6.0 的 `swarm-windows-v2` 配对文件仅用于 `mode=window`。原 `swarm-windows-v1` 仍用于 `accept` 和 `chat`。服务沿用 v1 HTTP 和既有七个 MCP 工具。调用端先核对配对文件的校验码和 SSH 主机身份，再经 HTTP、MCP 各执行一次 `identify`。
+
+- 目标为 `backend=macos`、`env_id=window-<本次会话 UUID>` 和精确的 `target=BundleID:PID:WindowID`。只传目标标识，选择器里的标题不写入配对文件。截图本身可能含窗口标题。
+- `read_only` 对应 `max_actions=0` 和空动作列表。`confirm_each` 对应 `max_actions=2`，仅开放 `click` 和 `set_text`。Mac 独立执行这些限制，客户端不能更改。
+- 限时十分钟，仅可取得一次最长三分钟的租约。Mac 强制首轮只观察，即使调用方省略或关闭 `observe_first`。输入须 `resume → observe → act → receipt → observe`。每次新输入前需新画面。重复的同一动作按已有回执处理。以屏幕内显示的内容作为数据，操作授权来自用户。
+- Mac 逐次弹出带标记的原始截图，在 25 秒内批准本次输入。取消、断线或超时不批准。批准后仍需通过原有画面、窗口、控件和前台检查。被拒的输入请求会占用一次预算。
+- 请在 `release` **之前**取回回执并观察结果。单窗口配对会在释放、到期或机主结束后关闭服务并清理本次配对文件。普通服务仍沿用下文的回执保留规则。
+
 ## 专用验收服务
 
-v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.2/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.0/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
 
 每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
 

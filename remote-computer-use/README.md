@@ -8,7 +8,9 @@
 
 ## 跨机首次联调
 
-**Windows x64 调用端**　使用[便携 CLI 包](WINDOWS.md)。普通对话无需 Mac 配合。跨机对话时，在 Mac 双击 [2-Codex-Chat.command](2-Codex-Chat.command)，或在 [Pair-Windows.command](Pair-Windows.command) 第一屏选 `2`。若只有一个内网地址，会直接提示确认短用户名。保持窗口打开，将本次 `Codex-Chat-*.pair.json` 私下传给 Windows 调用端，双击 `2-Mac.cmd` 读取，确认显示“Codex 中文对话”。需要三轮自动验收时，选 `1` 并使用 `Auto-Check-*.pair.json`。以下命令适用于原有 POSIX 验收包。
+**Windows x64 调用端**　[升级及配对指南](WINDOWS.md)。首次在 Mac 安装依赖后，双击 [3-Mac-Window.command](3-Mac-Window.command)，选择独立测试窗口或已有应用，核对只读或逐次确认权限。使用本次 `Mac-Window-*.pair.json` 连接 Windows v0.6.0 的 `2-Mac.cmd`。只读也会传输所选窗口的截图。输入模式在本机弹窗显示目标、红圈位置和拟替换文字，25 秒未批准即拒绝。每次双机配对仅限一个窗口任务，三分钟内最多两次输入申请，释放后重新配对。
+
+[Pair-Windows.command](Pair-Windows.command) 的 `1` 仍用于三轮验收，`2` 或 [2-Codex-Chat.command](2-Codex-Chat.command) 用于隔离计数器对话，`3` 为单窗口模式。以下验收命令适用于 POSIX 调用端。
 
 双方只验证接口时，优先使用[自动验收](ACCEPTANCE.md)。调用端初始化 SSH 别名后，机主在已安装依赖的 `remote-computer-use/` 运行 `npm run accept:host`。将终端标注的临时配对文件经私密渠道交给调用方。此模式只允许三轮预设任务，不加载日常服务的凭据，不读取桌面。不要与占用同一端口的普通服务同时启动。
 
@@ -67,7 +69,7 @@ npm run counter -- click
 
 同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机请使用[跨机接入指南](CONNECT.md)。调用方在已核实 SSH 主机身份并配置专用别名后，用 [tunnel.sh](examples/tunnel.sh) 建立回环转发，再用 [preflight.mjs](examples/preflight.mjs) 核对环境、目标与输入策略。预检不申请租约或截图，转发和电脑端服务分别前台运行。
 
-如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.5.2.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.5.2.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
+如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.6.0.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.6.0.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
 
 **普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 
@@ -120,6 +122,7 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 | `npm run test:ssh` | 本机启动临时 OpenSSH 服务和独立客户端。验证主机密钥、端口、允许的目的地、预检、三轮演示、重连和审批时断线取消 |
 | `npm run test:ssh:cli` | 两个实际 Codex CLI 进程使用本地固定响应，在两轮之间关闭再建立 SSH 通道，核对原会话、租约与回执 |
 | `npm run test:ssh:window` | Codex App Server 通过 MCP 和真实 SSH 转发操作自建 macOS 测试应用 |
+| `npm run test:windows:window` | 用临时测试应用、真实 SSH 和离线 Codex 走 Windows 单窗口配对，验证截图、只读拒绝、逐次确认、中文输入、单击、取消与释放。仅在图形桌面上主动运行 |
 | `npm run test:window` | 启动项目自带的独立 macOS 应用，验证限定窗口取图、旧帧拒绝、中文写入、单击回执和重叠窗口拒绝 |
 | `npm run test:combined` | 由 Codex App Server 经 MCP 完成上项真实窗口验收 |
 | `npm run schema` | 依据代码中的参数定义重新生成 `openapi.json`，修改协议后再运行 `npm run check` |

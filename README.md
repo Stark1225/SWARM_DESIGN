@@ -6,11 +6,17 @@
 
 ## 当前进展
 
-[v0.5.2](CHANGELOG.md) 支持在 Windows 上用 Codex 中文对话操作 Mac 的隔离计数器。Mac 机主双击 [2-Codex-Chat.command](remote-computer-use/2-Codex-Chat.command)，也可以双击 [Pair-Windows.command](remote-computer-use/Pair-Windows.command) 在第一屏选 `2`。把新生成的 `Codex-Chat-*.pair.json` 私下传到 Windows，用 `2-Mac.cmd` 读取。已有 Windows v0.5.1 可继续使用。[完整步骤](remote-computer-use/WINDOWS.md)涵盖首次登录、配对和两轮示例。
+[v0.6.0](CHANGELOG.md) 让 Windows 上的 Codex 对话端通过 SSH 观察一个由 Mac 机主选择的真实窗口。运行 [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command) 可先试用独立测试应用。默认只读，开启输入后，每次点击或替换文本都需要 Mac 机主核对截图和红圈位置并批准。Windows v0.5.x 用户请先按[升级与配对步骤](remote-computer-use/WINDOWS.md)更新便携包。
+
+| Mac 启动入口 | Windows 端 | 使用范围 |
+| --- | --- | --- |
+| [Pair-Windows.command](remote-computer-use/Pair-Windows.command) 选 `1` | `2-Mac.cmd` | 三轮自动验收，无需模型 |
+| [2-Codex-Chat.command](remote-computer-use/2-Codex-Chat.command) 或选 `2` | `2-Mac.cmd` | 中文对话控制隔离计数器 |
+| [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command) 或选 `3` | v0.6.0 的 `2-Mac.cmd` | 一个 Mac 应用窗口，单次任务，释放即撤销 |
 
 [自动验收](remote-computer-use/ACCEPTANCE.md)仍可独立使用。机主启动一个限时、仅能点隔离计数器的服务。调用端通过 SSH 完成三轮 HTTP 观察和 MCP 接续，每轮重连后单击一次。机主可在本地核对双方报告。
 
-本机 OpenSSH、丢包恢复及独立 macOS 窗口已通过测试。自动验收不使用模型额度。两轮中文模型对话在 v0.2.0 另行验证。Windows v0.5.1 到 Mac 的三轮自动验收已通过，Mac 端核对了四次 SSH 连接和三份应用回执。两台实体机上的 Codex 中文对话仍待验证。
+本机 OpenSSH、丢包恢复及独立 macOS 窗口已通过测试。自动验收不使用模型额度。两轮中文模型对话在 v0.2.0 另行验证。Windows v0.5.1 到 Mac 的三轮自动验收已通过，Mac 端核对了四次 SSH 连接和三份应用回执。v0.5.2 已完成两台实体机上的计数器中文对话，原任务接续后仅点击一次，读数从 0 变为 1，回执已查询，任务已释放。v0.6.0 已在 Mac 用真实 OpenSSH、便携客户端代码和离线 Codex CLI 验证单窗口流程，Windows 实机单窗口联调仍待完成。
 
 | 目的 | 入口 |
 | --- | --- |

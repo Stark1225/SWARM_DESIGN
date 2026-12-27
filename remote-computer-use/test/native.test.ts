@@ -322,3 +322,29 @@ for (const protocol of ['HTTP', 'MCP'])
       assert.equal((await request('observe', { lease_id })).body.demo.count, 0);
     },
   );
+
+test(
+  'local approval sees the exact observed PNG once, with no image in the operation receipt',
+  native,
+  async (t) => {
+    const previews: unknown[] = [];
+    const { request } = await setup(t, {
+      approve: async (_request, _signal, image) => {
+        previews.push(image);
+        return false;
+      },
+    });
+    const { lease_id } = (await request('acquire', binding)).body;
+    const frame = (await request('observe', { lease_id })).body;
+    const id = { lease_id, action_id: 'preview-denied' };
+    const input = { ...id, frame_id: frame.frame_id, action: { type: 'click', x: 530, y: 150 } };
+    for (let i = 0; i < 2; i++)
+      assert.equal((await request('act', input)).body.error, 'approval_denied');
+    assert.equal(previews.length, 1);
+    assert.equal(typeof previews[0], 'string');
+    assert(previews[0] === frame.png_base64);
+    const receipt = (await request('receipt', id)).body;
+    assert.equal(receipt.status, 'rejected');
+    assert(!JSON.stringify(receipt).includes(frame.png_base64));
+  },
+);
