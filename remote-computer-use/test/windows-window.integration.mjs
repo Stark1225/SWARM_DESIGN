@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { Computer } from '../src/computer.ts';
+import { prepareWindow } from '../scripts/operator.mjs';
 import { connectCodex } from './codex-client.ts';
 import { windowsSSH } from './windows-ssh.mjs';
 import { runHost } from '../scripts/accept-host.ts';
@@ -81,7 +83,7 @@ test('the native Mac window picker fails closed when its app is absent', () => {
   assert.deepEqual(data, { error: 'target_unavailable' });
 });
 
-async function windowConversation(t, approve) {
+async function windowConversation(t, approve, { switchAway = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'SWARM 窗口 '));
   const sample = await startPractice();
   const { target } = sample;
@@ -94,7 +96,9 @@ async function windowConversation(t, approve) {
       port: 0,
       ttl: 55,
       mode: 'window',
-      window: approve ? { target, policy: 'confirm_each', approve } : { target },
+      window: approve
+        ? { target, policy: 'confirm_each', approve, prepareInput: prepareWindow }
+        : { target },
       ssh: {
         host: '192.168.1.20',
         port: 22,
@@ -155,6 +159,8 @@ async function windowConversation(t, approve) {
     assert(shot.png_base64.startsWith('iVBORw0KGgo'));
     return shot;
   };
+  const other = switchAway ? await startPractice() : undefined;
+  if (other) t.after(() => other.close());
   const first = await capture();
   const click = { type: 'click', x: 240, y: 140 };
   const early = await invoke('act', {
@@ -166,7 +172,8 @@ async function windowConversation(t, approve) {
   assert.equal(early.error, 'resume_required');
   const grant = await invoke('resume', { ...bind, lease_id });
   assert.equal(grant.remaining_actions, approve ? 2 : 0);
-  const before = await capture();
+  const [before] = await Promise.all([capture(), other && delay(1200).then(() => other.close())]);
+  if (other) assert(first.png_base64 !== before.png_base64);
   assert.notEqual(first.frame_id, before.frame_id);
   const finish = async () => {
     assert.equal((await invoke('release', { lease_id })).status, 'released');
@@ -214,6 +221,7 @@ test(
         previews.push(image);
         return true;
       },
+      { switchAway: true },
     );
     async function apply(frame, action_id, action) {
       const request = { lease_id, frame_id: frame.frame_id, action_id, action };
@@ -267,5 +275,213 @@ test(
     assert.equal(requests, 1);
     assert(before.png_base64 === (await capture()).png_base64);
     await finish();
+  },
+);
+
+async function focusTest(t, options) {
+  const sample = await startPractice();
+  const machine = new Computer({
+    backend: 'macos',
+    envId: 'focus-test',
+    target: sample.target,
+    maxActions: 2,
+    ...options,
+  });
+  t.after(async () => {
+    machine.revoke();
+    await sample.close();
+  });
+  const binding = {
+    env_id: 'focus-test',
+    run_id: 'focus',
+    thread_id: 'test',
+    target: (await machine.call('identify', {})).target,
+  };
+  const { lease_id } = await machine.call('acquire', { ...binding, observe_first: true });
+  const observe = (signal) => machine.call('observe', { lease_id }, signal);
+  const resume = () => machine.call('resume', { ...binding, lease_id });
+  const release = () => machine.call('release', { lease_id });
+  const action = (frame) => {
+    const id = { lease_id, action_id: 'single-input' };
+    const request = {
+      ...id,
+      frame_id: frame.frame_id,
+      action: { type: 'set_text', text: 'SWARM 中文测试', x: 185, y: 220 },
+    };
+    return {
+      act: () => machine.call('act', request),
+      receipt: () => machine.call('receipt', id),
+    };
+  };
+  return { observe, resume, release, action };
+}
+
+test(
+  'a background target never asks for approval or spends input budget, even when its app has another instance',
+  { timeout: 20000 },
+  async (t) => {
+    let approvals = 0;
+    const { observe, resume, release, action } = await focusTest(t, {
+      approve: async () => {
+        approvals++;
+        return true;
+      },
+    });
+    await observe();
+    await resume();
+    const other = await startPractice();
+    t.after(() => other.close());
+    const frame = await observe();
+    const { act, receipt } = action(frame);
+    for (let i = 0; i < 2; ++i) await assert.rejects(act(), /not_foreground/);
+    assert.equal(approvals, 0);
+    const proof = await receipt();
+    assert.equal(proof.status, 'rejected');
+    assert.equal(proof.error, 'not_foreground');
+    assert.equal((await resume()).remaining_actions, 2);
+    assert((await observe()).png_base64 === frame.png_base64);
+    await release();
+  },
+);
+
+test(
+  'resumed observation waits for the selected Mac window, then returns a fresh frame before approval',
+  { timeout: 20000 },
+  async (t) => {
+    let prompts = 0;
+    let approvals = 0;
+    const { observe, resume, release, action } = await focusTest(t, {
+      prepareInput: async (target, signal) => {
+        prompts++;
+        return prepareWindow(target, signal);
+      },
+      approve: async () => {
+        approvals++;
+        return false;
+      },
+    });
+    const other = await startPractice();
+    t.after(() => other.close());
+    const before = await observe();
+    assert.equal(prompts, 0, 'first turn remains observation-only');
+    await resume();
+    const [next] = await Promise.all([
+      observe(),
+      (async () => {
+        await delay(1200);
+        assert.equal(prompts, 1);
+        assert.equal(approvals, 0);
+        await assert.rejects(resume(), /busy/);
+        await other.close();
+      })(),
+    ]);
+    assert.equal(next.target, before.target);
+    assert.notEqual(next.frame_id, before.frame_id);
+    assert(next.png_base64 !== before.png_base64);
+    assert.equal(approvals, 0);
+    const { act, receipt } = action(next);
+    await assert.rejects(act(), /approval_denied/);
+    assert.equal(approvals, 1);
+    assert.equal((await receipt()).status, 'rejected');
+    assert.equal((await resume()).remaining_actions, 1);
+    await release();
+  },
+);
+
+test(
+  'cancelling a focus wait or releasing its lease dismisses the notice and invalidates old frames',
+  { timeout: 20000 },
+  async (t) => {
+    let prompts = 0;
+    let approvals = 0;
+    const completed = [];
+    const { observe, resume, release, action } = await focusTest(t, {
+      prepareInput: (target, signal) => {
+        prompts++;
+        const dialog = prepareWindow(target, signal);
+        completed.push(dialog);
+        return dialog;
+      },
+      approve: async () => {
+        approvals++;
+        return true;
+      },
+    });
+    const old = await observe();
+    await resume();
+    const other = await startPractice();
+    t.after(() => other.close());
+    const cancel = new AbortController();
+    const waiting = assert.rejects(observe(cancel.signal), /request_cancelled/);
+    await delay(800);
+    assert.equal(prompts, 1);
+    cancel.abort();
+    await waiting;
+    assert.equal(await completed[0], false);
+    await assert.rejects(action(old).act(), /stale_frame/);
+    assert.equal((await resume()).remaining_actions, 2);
+    const again = assert.rejects(observe(), /lease_gone/);
+    await delay(800);
+    assert.equal(prompts, 2);
+    assert.equal((await release()).status, 'released');
+    await again;
+    assert.equal(await completed[1], false);
+    assert.equal(approvals, 0);
+  },
+);
+
+test(
+  'a positive focus response cannot substitute for the selected foreground window',
+  { timeout: 20000 },
+  async (t) => {
+    let prompts = 0;
+    const { observe, resume, release } = await focusTest(t, {
+      prepareInput: async () => {
+        prompts++;
+        return true;
+      },
+      approve: async () => false,
+    });
+    const other = await startPractice();
+    t.after(() => other.close());
+    await observe();
+    await resume();
+    await assert.rejects(observe(), /not_foreground/);
+    assert.equal(prompts, 1);
+    assert.equal((await resume()).remaining_actions, 2);
+    await release();
+  },
+);
+
+test(
+  'changing focus during approval prevents input even when the operator accepted',
+  { timeout: 20000 },
+  async (t) => {
+    let approvals = 0;
+    let prompts = 0;
+    const { observe, resume, release, action } = await focusTest(t, {
+      prepareInput: async () => {
+        prompts++;
+        return false;
+      },
+      approve: async () => {
+        approvals++;
+        const other = await startPractice();
+        t.after(() => other.close());
+        return true;
+      },
+    });
+    await observe();
+    await resume();
+    const frame = await observe();
+    assert.equal(prompts, 0);
+    const { act, receipt } = action(frame);
+    await assert.rejects(act(), /not_foreground/);
+    assert.equal(approvals, 1);
+    const proof = await receipt();
+    assert.equal(proof.error, 'not_foreground');
+    assert.equal(proof.status, 'rejected');
+    assert.equal((await resume()).remaining_actions, 1);
+    await release();
   },
 );

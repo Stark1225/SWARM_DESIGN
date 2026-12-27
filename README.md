@@ -6,17 +6,19 @@
 
 ## 当前进展
 
-[v0.6.0](CHANGELOG.md) 让 Windows 上的 Codex 对话端通过 SSH 观察一个由 Mac 机主选择的真实窗口。运行 [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command) 可先试用独立测试应用。默认只读，开启输入后，每次点击或替换文本都需要 Mac 机主核对截图和红圈位置并批准。Windows v0.5.x 用户请先按[升级与配对步骤](remote-computer-use/WINDOWS.md)更新便携包。
+[v0.6.1](CHANGELOG.md) 修复了单窗口配对时，目标在后台却仍弹出输入确认框的问题。Windows v0.6.0 可直接连接新版 Mac。v0.5.x 用户请先按[升级与配对步骤](remote-computer-use/WINDOWS.md)更新便携包。
+
+Mac 双击 [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command)，确认账户后选 `1` 打开独立测试窗口，默认只读。需要写字和点击时选 `2` 逐次确认。传完新配对文件后回到测试窗口。接续时若提示切回，请在 25 秒内点窗口标题栏，等待新截图。写字和点击要分别核对红圈并批准。
 
 | Mac 启动入口 | Windows 端 | 使用范围 |
 | --- | --- | --- |
 | [Pair-Windows.command](remote-computer-use/Pair-Windows.command) 选 `1` | `2-Mac.cmd` | 三轮自动验收，无需模型 |
 | [2-Codex-Chat.command](remote-computer-use/2-Codex-Chat.command) 或选 `2` | `2-Mac.cmd` | 中文对话控制隔离计数器 |
-| [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command) 或选 `3` | v0.6.0 的 `2-Mac.cmd` | 一个 Mac 应用窗口，单次任务，释放即撤销 |
+| [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command) 或选 `3` | v0.6.0 起的 `2-Mac.cmd` | 一个 Mac 应用窗口，单次任务，释放即撤销 |
 
 [自动验收](remote-computer-use/ACCEPTANCE.md)仍可独立使用。机主启动一个限时、仅能点隔离计数器的服务。调用端通过 SSH 完成三轮 HTTP 观察和 MCP 接续，每轮重连后单击一次。机主可在本地核对双方报告。
 
-本机 OpenSSH、丢包恢复及独立 macOS 窗口已通过测试。自动验收不使用模型额度。两轮中文模型对话在 v0.2.0 另行验证。Windows v0.5.1 到 Mac 的三轮自动验收已通过，Mac 端核对了四次 SSH 连接和三份应用回执。v0.5.2 已完成两台实体机上的计数器中文对话，原任务接续后仅点击一次，读数从 0 变为 1，回执已查询，任务已释放。v0.6.0 已在 Mac 用真实 OpenSSH、便携客户端代码和离线 Codex CLI 验证单窗口流程，Windows 实机单窗口联调仍待完成。
+本机 OpenSSH、丢包恢复及独立 macOS 窗口已通过测试。自动验收不使用模型额度。两轮中文模型对话在 v0.2.0 另行验证。Windows v0.5.1 到 Mac 的三轮自动验收已通过，Mac 端核对了四次 SSH 连接和三份应用回执。v0.5.2 已完成两台实体机上的计数器中文对话，原任务接续后仅点击一次，读数从 0 变为 1，回执已查询，任务已释放。v0.6.0 已在两台实体机上完成单窗口观察，后续写入因目标不在前台被拦截，任务已释放。v0.6.1 在本机用 OpenSSH、便携客户端代码和离线 Codex CLI 验证了切回窗口、中文写入、单击与释放。修复后的跨机输入仍待实测。
 
 | 目的 | 入口 |
 | --- | --- |

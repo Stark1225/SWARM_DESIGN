@@ -147,6 +147,94 @@ final class OperatorPanel: NSObject {
     }
 }
 
+// Never activate another application or synthesize a click. Only the Mac operator can
+// bring the selected window forward, and the driver verifies focus again at capture.
+@MainActor
+final class FocusPanel: NSObject {
+    private let target: MacWindow
+    private let panel: NSPanel
+    private let remaining = NSTextField(labelWithString: "")
+    private let deadline = Date().addingTimeInterval(25)
+    private var focusedSince: Date?
+
+    private init(target: MacWindow, appName: String) {
+        self.target = target
+        let w: CGFloat = 506
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: w, height: 180),
+            styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init()
+        panel.title = "SWARM_DESIGN  ·  等待窗口回到前台"
+        panel.level = .floating
+        panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let root = panel.contentView!
+        let title = NSTextField(labelWithString: "请切回 \(appName)")
+        title.frame = NSRect(x: 22, y: 138, width: w - 44, height: 26)
+        title.font = .systemFont(ofSize: 18, weight: .semibold)
+        title.lineBreakMode = .byTruncatingTail
+        root.addSubview(title)
+        let identity = NSTextField(labelWithString: "进程 \(target.pid)    ·    窗口 \(target.windowID)")
+        identity.frame = NSRect(x: 22, y: 114, width: w - 44, height: 19)
+        identity.textColor = .secondaryLabelColor
+        root.addSubview(identity)
+        let hint = NSTextField(wrappingLabelWithString:
+            "按 ⌘ Tab 切换应用，或点一下所选窗口的标题栏。\n切回后会重新截图。写入文字或点击按钮仍需你单独批准。")
+        hint.frame = NSRect(x: 22, y: 56, width: w - 44, height: 47)
+        hint.font = .systemFont(ofSize: 14)
+        root.addSubview(hint)
+        remaining.frame = NSRect(x: 22, y: 22, width: w - 174, height: 19)
+        remaining.font = .systemFont(ofSize: 13, weight: .medium)
+        root.addSubview(remaining)
+        let cancel = NSButton(title: "取消等待", target: self, action: #selector(cancelWait))
+        cancel.frame = NSRect(x: w - 137, y: 14, width: 120, height: 36)
+        root.addSubview(cancel)
+    }
+
+    @objc private func cancelWait() { finish(false) }
+
+    @objc private func tick() {
+        let seconds = Int(ceil(deadline.timeIntervalSinceNow))
+        guard seconds > 0, target.selectedApplication != nil else { finish(false) }
+        remaining.stringValue = "\(seconds) 秒后停止等待"
+        guard target.selectedWindowHasFocus() else {
+            focusedSince = nil
+            return
+        }
+        // Let AppKit finish drawing the key-window appearance.
+        if let since = focusedSince {
+            if Date().timeIntervalSince(since) >= 0.4 { finish(true) }
+        } else {
+            focusedSince = Date()
+        }
+    }
+
+    private func finish(_ ready: Bool) -> Never {
+        panel.orderOut(nil)
+        try? Driver.write(["ready": ready && deadline.timeIntervalSinceNow > 0])
+        exit(0)
+    }
+
+    static func present(_ target: MacWindow) {
+        guard let app = target.selectedApplication else {
+            try? Driver.write(["ready": false])
+            return
+        }
+        let dialog = FocusPanel(target: target, appName: app.localizedName ?? target.bundleID)
+        if let screen = NSScreen.main?.visibleFrame {
+            dialog.panel.setFrameTopLeftPoint(NSPoint(x: screen.midX - dialog.panel.frame.width / 2,
+                y: screen.maxY - 14))
+        } else {
+            dialog.panel.center()
+        }
+        dialog.panel.orderFrontRegardless()
+        dialog.tick()
+        _ = Timer.scheduledTimer(timeInterval: 0.2, target: dialog, selector: #selector(tick),
+            userInfo: nil, repeats: true)
+        NSApp.run()
+    }
+}
 
 // Titles are displayed only in this local picker; only the chosen stable identifiers leave it.
 @MainActor

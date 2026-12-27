@@ -17,6 +17,25 @@ export function operatorCommand(command, ...args) {
   return result;
 }
 
+// The target comes from the Mac picker. Waiting for focus cannot approve or perform input.
+export async function prepareWindow(target, signal) {
+  if (signal.aborted) return false;
+  return new Promise((resolve) => {
+    execFile(
+      driver,
+      ['prepare-input', target.bundleId, String(target.pid), String(target.windowId)],
+      { env, signal, timeout: 27000, maxBuffer: 1024 },
+      (err, stdout) => {
+        try {
+          resolve(!err && !signal.aborted && JSON.parse(stdout).ready === true);
+        } catch {
+          resolve(false);
+        }
+      },
+    );
+  });
+}
+
 // No command line, file, log or return channel contains an image or a text field's contents.
 // A cancellation, failed child or malformed answer never grants permission.
 export async function approveWindow(intent, signal, png) {

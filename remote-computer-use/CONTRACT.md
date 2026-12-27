@@ -19,17 +19,18 @@
 
 ## Windows 单窗口配对
 
-v0.6.0 的 `swarm-windows-v2` 配对文件仅用于 `mode=window`。原 `swarm-windows-v1` 仍用于 `accept` 和 `chat`。服务沿用 v1 HTTP 和既有七个 MCP 工具。调用端先核对配对文件的校验码和 SSH 主机身份，再经 HTTP、MCP 各执行一次 `identify`。
+v0.6.0 引入的 `swarm-windows-v2` 配对文件仅用于 `mode=window`。原 `swarm-windows-v1` 仍用于 `accept` 和 `chat`。服务沿用 v1 HTTP 和既有七个 MCP 工具。调用端先核对配对文件的校验码和 SSH 主机身份，再经 HTTP、MCP 各执行一次 `identify`。
 
 - 目标为 `backend=macos`、`env_id=window-<本次会话 UUID>` 和精确的 `target=BundleID:PID:WindowID`。只传目标标识，选择器里的标题不写入配对文件。截图本身可能含窗口标题。
 - `read_only` 对应 `max_actions=0` 和空动作列表。`confirm_each` 对应 `max_actions=2`，仅开放 `click` 和 `set_text`。Mac 独立执行这些限制，客户端不能更改。
 - 限时十分钟，仅可取得一次最长三分钟的租约。Mac 强制首轮只观察，即使调用方省略或关闭 `observe_first`。输入须 `resume → observe → act → receipt → observe`。每次新输入前需新画面。重复的同一动作按已有回执处理。以屏幕内显示的内容作为数据，操作授权来自用户。
-- Mac 逐次弹出带标记的原始截图，在 25 秒内批准本次输入。取消、断线或超时不批准。批准后仍需通过原有画面、窗口、控件和前台检查。被拒的输入请求会占用一次预算。
+- Mac v0.6.1 的配对启动器仅在逐次确认且仍有操作额度时，要求 `resume` 后的首次 `observe` 取得前台画面。已在前台则直接取图，否则机主最多有 25 秒切回原窗口。取消或超时不返回后台图，断线或释放会结束等待。旧帧失效，租期不延长。首次只读观察与只读共享不受此要求影响。
+- 切回窗口只允许重新取图。Mac 在输入预检查通过后逐次弹出带标记的原始截图，机主有 25 秒批准本次输入。取消、断线或超时不批准。批准后再次校验目标、画面、焦点与控件。
 - 请在 `release` **之前**取回回执并观察结果。单窗口配对会在释放、到期或机主结束后关闭服务并清理本次配对文件。普通服务仍沿用下文的回执保留规则。
 
 ## 专用验收服务
 
-v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.0/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.1/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
 
 每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
 
@@ -73,8 +74,8 @@ v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿�
 另一个可选的 `action` 对象为 `{"type":"set_text","x":200,"y":320,"text":"联调测试"}`。该操作替换整个可写文本控件的值，允许空字符串，最多 512 个 UTF-16 代码单元，拒绝 ASCII 控制字符。没有自动回车或提交。示例坐标只适用内置演示窗口。
 
 - 用返回的原始 PNG 像素坐标，左上角为 `(0,0)`，向右和向下增加。横纵坐标必须为非负整数，严格小于 `width` 和 `height`。若客户端按比例预览，自行映射回原图。真实窗口截图最长边上限为 1600 像素。
-- 新观察会作废旧画面。新动作一旦登记，当前帧即被消耗，同时扣减一次操作额度，即使本机拒绝或系统再次检查时发现画面已变。并发的新操作返回 `busy`。
-- 真实窗口在输入前复核应用、窗口、位置、画面、前台状态和命中控件。若同应用存在位置和尺寸无法区分的窗口，拒绝输入。按钮通过辅助功能触发，文本通过可写值属性替换。自绘画布、非标准控件和安全文本框可能被拒绝。截图与系统执行之间不存在原子事务。
+- 新观察会作废旧画面。新动作一旦登记，当前帧即被消耗。真实窗口的预检查失败会留下 `rejected` 回执，不扣操作额度。进入审批时扣减一次，即使机主拒绝或执行前复查失败也不恢复。隔离演示仍在提交执行前扣减。并发的新操作返回 `busy`。
+- 真实窗口在审批前和执行前分别核对应用、窗口、位置、画面、前台状态和命中控件。若同应用存在位置和尺寸无法区分的窗口，拒绝输入。按钮通过辅助功能触发，文本通过可写值属性替换。自绘画布、非标准控件和安全文本框可能被拒绝。截图与系统执行之间不存在原子事务。
 - 默认租期 180 秒，最多 600 秒，不自动续租。真实输入等待本机批准，含返回窗口的时间最多 30 秒，建议将客户端工具超时设为 50 秒。断开等待批准的 HTTP 或 MCP 请求会取消该次待批准操作。任务取消时还应显式调用 `release`。
 
 ## 超时、重试和验收
@@ -93,7 +94,7 @@ v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿�
 | `binding_mismatch`、`observation_required`、`resume_required` | 接续信息不匹配时停止。分轮模式须先观察，收到下一轮指令后用完整绑定接续 |
 | `busy`、`lease_gone` | 已占用时等待。租约已失效时先查询在途操作，不沿用旧帧 |
 | `read_only`、`action_limit`、`approval_denied`、`request_cancelled` | 停止该动作，不自动申请新租约绕过限制 |
-| `stale_frame`、`not_foreground`、`target_obstructed`、`focus_changed`、`window_mismatch` | 由机主核实目标与遮挡，重新观察 |
+| `stale_frame`、`not_foreground`、`target_obstructed`、`focus_changed`、`window_mismatch` | 由机主核实目标与遮挡，切回原窗口并重新观察。已登记的动作先查原回执，禁止自动补发 |
 | `screen_recording_required`、`accessibility_required`、`unsupported_control`、`capture_failed` | 检查当前运行环境的权限和控件支持范围 |
 | `receipt_missing`、`receipt_capacity`、`outcome_unknown`、`driver_unavailable` | 暂停并核对应用与已有回执，禁止盲目重放 |
 

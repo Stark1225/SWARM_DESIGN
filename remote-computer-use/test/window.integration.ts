@@ -49,11 +49,15 @@ test(
       windowId: first.window_id,
       bundleId: 'local.swarm.WindowTest',
     };
+    const approvals: string[] = [];
     const host = await setup(t, {
       backend: 'macos',
       target,
       maxActions: 4,
-      approve: async () => true,
+      approve: async ({ action_id }) => {
+        approvals.push(action_id);
+        return true;
+      },
     });
     const expectedTarget = [target.bundleId, target.pid, target.windowId].join(':');
     const ssh = process.env.RCU_TEST_SSH === '1' ? await sshFixture(t, host) : undefined;
@@ -112,6 +116,9 @@ test(
       action: { type: 'click', x: 240, y: 140 },
     });
     assert.equal(stale.error, 'stale_frame');
+    assert.deepEqual(approvals, []);
+    assert.equal((await invoke('receipt', { lease_id, action_id: 'stale' })).status, 'rejected');
+    assert.equal((await invoke('resume', { ...identity, lease_id })).remaining_actions, 4);
     const before = await capture('before');
     const text = 'SWARM · 中文输入测试';
     const filled = await invoke('act', {
@@ -153,6 +160,8 @@ test(
       action: { type: 'click', x: 240, y: 140 },
     });
     assert.equal(wrongWindow.error, 'window_mismatch', JSON.stringify(wrongWindow));
+    assert.deepEqual(approvals, ['fill', 'press']);
+    assert.equal((await invoke('resume', { ...identity, lease_id })).remaining_actions, 2);
     assert.equal((await invoke('release', { lease_id })).status, 'released');
     await writeFile(done, '');
     const audit = await readEvent();

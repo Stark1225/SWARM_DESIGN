@@ -41,8 +41,10 @@ export type Approve = (
   png: string,
 ) => Promise<boolean>;
 
-// Always settle a pending approval on disconnect, even if a custom approver ignores the signal.
-function confirm(approve: Approve, intent: ActRequest & Binding, signal: AbortSignal, png: string) {
+export type PrepareInput = (target: WindowTarget, signal: AbortSignal) => Promise<boolean>;
+
+// Cancel either local prompt even if a custom handler ignores the signal.
+function localDecision(signal: AbortSignal, prompt: () => Promise<boolean>) {
   if (signal.aborted) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => {
     function finish(value: boolean) {
@@ -54,7 +56,7 @@ function confirm(approve: Approve, intent: ActRequest & Binding, signal: AbortSi
     }
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      void approve(intent, signal, png).then(finish, cancel);
+      void prompt().then(finish, cancel);
     } catch {
       cancel();
     }
@@ -68,6 +70,7 @@ export interface ComputerOptions {
   ttlMs?: number;
   maxActions?: number;
   approve?: Approve;
+  prepareInput?: PrepareInput;
 }
 
 export function checked<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
@@ -83,6 +86,7 @@ type Lease = Binding & {
   desktop?: Desktop;
   busy: boolean;
   awaitingResume: boolean;
+  needsFocus: boolean;
   remaining: number;
   abort: AbortController;
   frame?: Pick<Frame, 'frame_id' | 'width' | 'height' | 'png_base64'>;
@@ -154,6 +158,8 @@ export class Computer {
         if (lease.awaitingResume && !lease.frame) throw new Fault('observation_required');
         // Do not refresh the deadline or budget. A retained image cannot authorize new input.
         lease.awaitingResume = false;
+        lease.needsFocus =
+          this.#config.backend === 'macos' && !!this.#config.prepareInput && lease.remaining > 0;
         lease.frame = undefined;
         return { ...request, expires_at: lease.expires_at, remaining_actions: lease.remaining };
       }
@@ -167,12 +173,14 @@ export class Computer {
             this.#config.backend,
             this.#config.target,
           ));
-          const image = await desktop.observe();
+          const image = await this.#capture(lease, desktop, caller);
           this.#active(lease.lease_id);
           if (image.target !== this.#target) {
             this.revoke();
             throw new Fault('window_mismatch');
           }
+          if (caller?.aborted) throw new Fault('request_cancelled');
+          lease.needsFocus = false;
           const { frame_id, width, height } = image;
           // Keep only the current operator preview, never the image in a receipt.
           lease.frame = {
@@ -197,6 +205,28 @@ export class Computer {
     }
   }
 
+  async #capture(lease: Lease, desktop: Desktop, caller?: AbortSignal) {
+    const { prepareInput, target } = this.#config;
+    if (!lease.needsFocus || !prepareInput || !target) return desktop.observe();
+    try {
+      return await desktop.observe(true);
+    } catch (err) {
+      if (!(err instanceof Fault) || err.message !== 'not_foreground') throw err;
+    }
+    // Keep the old frame invalid while the operator brings the exact window back.
+    const signal = AbortSignal.any([
+      lease.abort.signal,
+      AbortSignal.timeout(28000),
+      ...(caller ? [caller] : []),
+    ]);
+    const ready = await localDecision(signal, () => prepareInput(target, signal));
+    this.#active(lease.lease_id);
+    if (caller?.aborted) throw new Fault('request_cancelled');
+    if (!ready || signal.aborted) throw new Fault('not_foreground');
+    // A notice cannot approve input or relax the driver's foreground check.
+    return desktop.observe(true);
+  }
+
   async #act(request: ActRequest, caller?: AbortSignal) {
     const { lease_id, frame_id, action } = request;
     const lease = this.#active(lease_id);
@@ -215,50 +245,58 @@ export class Computer {
     // Reserve synchronously before sending input to the OS. Retries cannot cross this point.
     const preview = lease.frame.png_base64;
     const entry = this.#receipts.begin(request);
-    lease.remaining--;
     lease.busy = true;
     lease.frame = undefined;
+    let dispatched = false;
     try {
-      if (this.#config.approve) {
+      if (this.#config.backend === 'macos') {
+        // Before asking the operator, verify the exact foreground control and pixels.
+        // Rejections here consume the stale frame, but not a local approval attempt.
+        await lease.desktop.preflight(frame_id, action, lease.expires_at);
+        this.#active(lease_id);
+        if (caller?.aborted) throw new Fault('request_cancelled');
+      }
+      lease.remaining--;
+      const { approve } = this.#config;
+      if (approve) {
         const { env_id, run_id, thread_id, target } = lease;
         const signal = AbortSignal.any([
           lease.abort.signal,
           AbortSignal.timeout(30000),
           ...(caller ? [caller] : []),
         ]);
-        const allowed = await confirm(
-          this.#config.approve,
-          { env_id, run_id, thread_id, target, ...request },
-          signal,
-          preview,
+        const allowed = await localDecision(signal, () =>
+          approve({ env_id, run_id, thread_id, target, ...request }, signal, preview),
         );
         this.#active(lease_id);
         if (caller?.aborted) throw new Fault('request_cancelled');
         if (!allowed || signal.aborted) throw new Fault('approval_denied', 403);
       }
       // Once dispatched, finish recording the result even if the requester leaves.
+      dispatched = true;
       const result = await lease.desktop.act(frame_id, action, lease.expires_at);
       Object.assign(entry.body, result, { status: 'applied' });
       return entry.body;
     } catch (e) {
       const refused =
         e instanceof Fault &&
-        [
-          'not_foreground',
-          'target_obstructed',
-          'window_mismatch',
-          'target_unavailable',
-          'focus_changed',
-          'accessibility_required',
-          'screen_recording_required',
-          'capture_failed',
-          'request_cancelled',
-          'approval_denied',
-          'invalid_input',
-          'unsupported_control',
-          'lease_gone',
-          'stale_frame',
-        ].includes(e.message);
+        (!dispatched ||
+          [
+            'not_foreground',
+            'target_obstructed',
+            'window_mismatch',
+            'target_unavailable',
+            'focus_changed',
+            'accessibility_required',
+            'screen_recording_required',
+            'capture_failed',
+            'request_cancelled',
+            'approval_denied',
+            'invalid_input',
+            'unsupported_control',
+            'lease_gone',
+            'stale_frame',
+          ].includes(e.message));
       entry.fault = refused ? e : new Fault('outcome_unknown', 503);
       entry.body.status = refused ? 'rejected' : 'unknown';
       entry.body.error = entry.fault.message;
@@ -287,6 +325,7 @@ export class Computer {
       timer,
       busy: false,
       awaitingResume: binding.observe_first === true,
+      needsFocus: false,
       remaining: this.#maxActions,
       abort: new AbortController(),
     };

@@ -12,11 +12,15 @@ final class MacWindow: Desktop {
     let bundleID: String
     let pid: pid_t
     let windowID: CGWindowID
+    // Keep the original process instance for the lifetime of this window. A fresh lookup
+    // by PID can briefly fail when another instance of the same app exits.
+    private let application: NSRunningApplication?
 
     init(bundleID: String, pid: pid_t, windowID: CGWindowID) {
         self.bundleID = bundleID
         self.pid = pid
         self.windowID = windowID
+        self.application = NSRunningApplication(processIdentifier: pid)
     }
 
     static func windows(for bundleID: String?, includePanels: Bool = false) async throws -> [SCWindow] {
@@ -33,10 +37,15 @@ final class MacWindow: Desktop {
         }
     }
 
-    private func target(requireUnique: Bool = false) async throws -> SCWindow {
-        guard let app = NSRunningApplication(processIdentifier: pid),
+    var selectedApplication: NSRunningApplication? {
+        guard let app = application, app.processIdentifier == pid,
             !app.isTerminated, app.bundleIdentifier == bundleID
-        else { throw DriverError.targetMissing }
+        else { return nil }
+        return app
+    }
+
+    private func target(requireUnique: Bool = false) async throws -> SCWindow {
+        guard selectedApplication != nil else { throw DriverError.targetMissing }
         let windows = try await Self.windows(for: bundleID, includePanels: requireUnique)
         guard
             let window = windows.first(where: {
@@ -60,8 +69,16 @@ final class MacWindow: Desktop {
     }
 
     func observe() async throws -> Capture {
-        let window = try await target()
+        try await observe(requireFocus: false)
+    }
+
+    func observe(requireFocus: Bool) async throws -> Capture {
+        let window = try await target(requireUnique: requireFocus)
         let rect = window.frame
+        if requireFocus {
+            guard AXIsProcessTrusted() else { throw DriverError.controlPermission }
+            guard focused(rect: rect) else { throw DriverError.notForeground }
+        }
         let scale = min(1.0, 1600 / max(rect.width, rect.height))
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
@@ -78,6 +95,7 @@ final class MacWindow: Desktop {
         guard image.width == config.width, image.height == config.height,
             let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
         else { throw DriverError.captureFailed }
+        if requireFocus && !focused(rect: rect) { throw DriverError.notForeground }
         return Capture(
             target: "\(bundleID):\(pid):\(windowID)", image: png,
             width: image.width, height: image.height, bounds: rect)
@@ -97,7 +115,10 @@ final class MacWindow: Desktop {
             let focused = attribute(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute),
             CFGetTypeID(window) == AXUIElementGetTypeID(), CFEqual(window, focused)
         else { return false }
-        let axWindow = window as! AXUIElement
+        return matchesBounds(window as! AXUIElement, rect: rect)
+    }
+
+    private func matchesBounds(_ axWindow: AXUIElement, rect: CGRect) -> Bool {
         guard let p = attribute(axWindow, kAXPositionAttribute),
             let s = attribute(axWindow, kAXSizeAttribute),
             CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID()
@@ -109,6 +130,31 @@ final class MacWindow: Desktop {
         else { return false }
         return abs(rect.minX - origin.x) < 1 && abs(rect.minY - origin.y) < 1
             && abs(rect.width - size.width) < 1 && abs(rect.height - size.height) < 1
+    }
+
+    private func focused(rect: CGRect) -> Bool {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+            let window = attribute(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute),
+            CFGetTypeID(window) == AXUIElementGetTypeID()
+        else { return false }
+        return matchesBounds(window as! AXUIElement, rect: rect)
+    }
+
+    // The notice polls only the selected window's metadata. Repeated requests for all
+    // SCShareableContent during an app switch can stall the subsequent screenshot.
+    func selectedWindowHasFocus() -> Bool {
+        guard AXIsProcessTrusted(),
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+            let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]],
+            let window = info.first,
+            window[kCGWindowOwnerPID as String] as? pid_t == pid,
+            window[kCGWindowNumber as String] as? CGWindowID == windowID,
+            window[kCGWindowIsOnscreen as String] as? Bool == true,
+            window[kCGWindowLayer as String] as? Int == 0,
+            let geometry = window[kCGWindowBounds as String] as? [String: Any],
+            let rect = CGRect(dictionaryRepresentation: geometry as CFDictionary)
+        else { return false }
+        return focused(rect: rect)
     }
 
     private func control(at point: CGPoint, rect: CGRect) throws -> AXUIElement {
@@ -127,8 +173,11 @@ final class MacWindow: Desktop {
         return element
     }
 
-    func apply(_ action: Action, frame: Capture, expiry: Double) async throws -> Record {
+    private func verifiedAction(_ action: Action, frame: Capture, expiry: Double) async throws -> () -> AXError {
         guard AXIsProcessTrusted() else { throw DriverError.controlPermission }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            throw DriverError.notForeground
+        }
         let fresh = try await observe()
         guard let rect = fresh.bounds, frame.bounds == rect, frame.target == fresh.target,
             frame.width == fresh.width, frame.height == fresh.height, frame.image == fresh.image
@@ -168,6 +217,16 @@ final class MacWindow: Desktop {
             throw DriverError.focusChanged
         }
         guard Date().timeIntervalSince1970 * 1000 < expiry else { throw DriverError.expired }
+        return invoke
+    }
+
+    func preflight(_ action: Action, frame: Capture, expiry: Double) async throws {
+        // Drop the closure. Execution must find and verify the control again after approval.
+        _ = try await verifiedAction(action, frame: frame, expiry: expiry)
+    }
+
+    func apply(_ action: Action, frame: Capture, expiry: Double) async throws -> Record {
+        let invoke = try await verifiedAction(action, frame: frame, expiry: expiry)
         // A transport/AX timeout can occur after a side effect. The caller must reconcile, never replay.
         guard invoke() == .success else { throw DriverError.unknown }
         return [:]

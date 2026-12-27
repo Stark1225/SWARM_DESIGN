@@ -47,7 +47,8 @@ export type Action = z.infer<typeof actionSchema>;
 const result = z.strictObject({ application_receipt: z.string().max(64).optional() });
 
 export interface Desktop {
-  observe(): Promise<Frame>;
+  observe(requireFocus?: boolean): Promise<Frame>;
+  preflight(frame: string, action: Action, expiry: number): Promise<void>;
   act(frame: string, action: Action, expiry: number): Promise<z.infer<typeof result>>;
   close(): void;
 }
@@ -109,13 +110,20 @@ export class NativeDesktop implements Desktop {
     return data;
   }
 
+  async preflight(frame_id: string, action: Action, expires_at: number) {
+    const reply = await this.#send({ op: 'preflight', frame_id, action, expires_at });
+    if (reply?.ready !== true) throw new Fault('invalid_driver_response', 502);
+  }
+
   async act(frame_id: string, action: Action, expires_at: number) {
     const response = await this.#send({ op: 'act', frame_id, action, expires_at });
     return result.parse(response);
   }
 
-  async observe() {
-    const value = frame.safeParse(await this.#send({ op: 'observe' }));
+  async observe(requireFocus = false) {
+    const value = frame.safeParse(
+      await this.#send({ op: requireFocus ? 'observe-focused' : 'observe' }),
+    );
     if (!value.success) throw new Fault('invalid_driver_response', 502);
     return value.data;
   }

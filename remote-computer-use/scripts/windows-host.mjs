@@ -7,9 +7,10 @@ import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { createConnection } from 'node:net';
+import component from '../package.json' with { type: 'json' };
 import { targetSchema } from '../src/native.ts';
 import { runHost } from './accept-host.ts';
-import { approveWindow, operatorCommand } from './operator.mjs';
+import { approveWindow, operatorCommand, prepareWindow } from './operator.mjs';
 import { startPractice } from './practice-window.mjs';
 import { pairCode, parsePair, privateAddress } from '../windows/portable.mjs';
 
@@ -131,7 +132,11 @@ async function choose(mode) {
   ];
   const term = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    console.log('\nSWARM_DESIGN · Windows 配对  |  仅限本次授权，最长 10 分钟');
+    console.log(
+      '\nSWARM_DESIGN · Windows 配对  |  Mac v' +
+        component.version +
+        '  |  仅限本次授权，最长 10 分钟',
+    );
     console.log('本程序使用已授权的 Mac 远程登录，不会修改系统设置。');
     const selected = await choosePairing({
       answer: (text) => term.question(text),
@@ -195,7 +200,7 @@ function showWindowError(code) {
     resume_required: '已阻止输入。请接续刚才的任务，重新观察后再操作。',
     observation_required: '接续前请先观察授权窗口。',
     read_only: '这是只读共享，未执行输入。',
-    not_foreground: '目标窗口不在前台。请把它切回前台，再检查画面。',
+    not_foreground: '未执行输入。请切回授权窗口，重新观察后再决定。不要补点。',
     focus_changed: '焦点发生变化，操作已停止。',
     stale_frame: '画面已变化，旧截图失效。请重新观察。',
     window_mismatch: '检测到窗口不匹配。请检查遮挡或重叠，必要时重新配对。',
@@ -229,6 +234,7 @@ async function main() {
       ? {
           target,
           policy: selection.policy,
+          prepareInput: selection.policy === 'confirm_each' ? prepareWindow : undefined,
           approve: selection.policy === 'confirm_each' ? approveWindow : undefined,
         }
       : undefined;
@@ -256,6 +262,10 @@ async function main() {
               (scope.input_policy === 'read_only' ? '只读' : '逐次确认'),
           );
           console.log('Windows 端需 v0.6.0 或更新版本。传好文件后请切回所选窗口，保持在前台。');
+          if (scope.input_policy === 'confirm_each')
+            console.log(
+              '接续后如有提示，请在 25 秒内切回授权窗口。切回只刷新截图，输入仍需单独批准。',
+            );
         }
         console.log('请通过私密渠道仅把下方文件传到自己的 Windows 电脑。');
         console.log(resolve(pair));

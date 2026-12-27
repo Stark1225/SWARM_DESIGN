@@ -4,7 +4,14 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Acceptance, type End } from '../src/acceptance.ts';
 import { serve, type Endpoint } from '../src/http.ts';
-import { Computer, checked, inputs, type Operation, type Approve } from '../src/computer.ts';
+import {
+  Computer,
+  checked,
+  inputs,
+  type Operation,
+  type Approve,
+  type PrepareInput,
+} from '../src/computer.ts';
 import { Fault } from '../src/errors.ts';
 import { targetSchema, type Frame, type WindowTarget } from '../src/native.ts';
 
@@ -13,7 +20,12 @@ type HostRun = {
   port: number;
   ttl: number;
   mode: 'accept' | 'chat' | 'window';
-  window?: { target: WindowTarget; policy?: 'read_only' | 'confirm_each'; approve?: Approve };
+  window?: {
+    target: WindowTarget;
+    policy?: 'read_only' | 'confirm_each';
+    approve?: Approve;
+    prepareInput?: PrepareInput;
+  };
   ssh?: { host: string; port: number; user: string; key: string };
   signal?: AbortSignal;
   onChatStep?: (operation: Operation, count?: number) => void;
@@ -108,6 +120,8 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     options.mode === 'window' &&
     (!target.success ||
       !['read_only', 'confirm_each'].includes(policy) ||
+      (options.window?.prepareInput !== undefined &&
+        (!confirm || typeof options.window.prepareInput !== 'function')) ||
       (confirm
         ? typeof options.window?.approve !== 'function'
         : options.window?.approve !== undefined))
@@ -136,6 +150,7 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
         target: window,
         maxActions: confirm ? 2 : 0,
         approve: options.window?.approve,
+        prepareInput: options.window?.prepareInput,
       })
     : undefined;
   const host = await serve(

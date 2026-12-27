@@ -86,6 +86,12 @@ struct Driver {
                 try? write(["error": DriverError.unavailable.rawValue])
             }
             return
+        } else if args.count == 4, args[0] == "prepare-input", let pid = pid_t(args[2]), pid > 0,
+            let id = CGWindowID(args[3]), id > 0
+        {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            FocusPanel.present(MacWindow(bundleID: args[1], pid: pid, windowID: id))
+            return
         } else if args == ["approve"] {
             NSApplication.shared.setActivationPolicy(.accessory)
             OperatorPanel.present()
@@ -127,11 +133,18 @@ struct Driver {
                 do {
                     let request = try JSONDecoder().decode(Command.self, from: Data(line.utf8))
                     switch request.op {
-                    case "observe":
-                        let capture = try await desktop.observe()
+                    case "observe", "observe-focused":
+                        current = nil
+                        let capture: Capture
+                        if request.op == "observe-focused" {
+                            guard let window = desktop as? MacWindow else { throw DriverError.invalidInput }
+                            capture = try await window.observe(requireFocus: true)
+                        } else {
+                            capture = try await desktop.observe()
+                        }
                         current = capture
                         try write(capture.response())
-                    case "act":
+                    case "preflight", "act":
                         guard let frame = current, request.frame_id == frame.id else {
                             throw DriverError.stale
                         }
@@ -143,7 +156,14 @@ struct Driver {
                         guard Date().timeIntervalSince1970 * 1000 < expiry else {
                             throw DriverError.expired
                         }
-                        try write(try await desktop.apply(action, frame: frame, expiry: expiry))
+                        if request.op == "preflight" {
+                            guard let window = desktop as? MacWindow else { throw DriverError.invalidInput }
+                            try await window.preflight(action, frame: frame, expiry: expiry)
+                            current = frame
+                            try write(["ready": true])
+                        } else {
+                            try write(try await desktop.apply(action, frame: frame, expiry: expiry))
+                        }
                     default:
                         throw DriverError.invalidInput
                     }

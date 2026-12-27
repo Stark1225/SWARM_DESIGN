@@ -81,6 +81,8 @@ test('a real-window pair rejects missing approval, unknown policies and mixed mo
     { window: { target, policy: 'disabled' } },
     { window: { target, policy: 'read_only', approve: async () => true } },
     { window: { target, policy: 'confirm_each', approve: 'yes' } },
+    { window: { target, policy: 'read_only', prepareInput: async () => true } },
+    { window: { target, policy: 'confirm_each', approve: async () => true, prepareInput: 'yes' } },
     { mode: 'chat' },
     { mode: 'other' },
     { ssh: undefined },

@@ -8,7 +8,9 @@
 
 ## 跨机首次联调
 
-**Windows x64 调用端**　[升级及配对指南](WINDOWS.md)。首次在 Mac 安装依赖后，双击 [3-Mac-Window.command](3-Mac-Window.command)，选择独立测试窗口或已有应用，核对只读或逐次确认权限。使用本次 `Mac-Window-*.pair.json` 连接 Windows v0.6.0 的 `2-Mac.cmd`。只读也会传输所选窗口的截图。输入模式在本机弹窗显示目标、红圈位置和拟替换文字，25 秒未批准即拒绝。每次双机配对仅限一个窗口任务，三分钟内最多两次输入申请，释放后重新配对。
+**Windows x64 调用端**　[升级及配对指南](WINDOWS.md)。首次在 Mac 安装依赖后，双击 [3-Mac-Window.command](3-Mac-Window.command)，选择独立测试窗口或已有应用，核对只读或逐次确认权限。使用本次 `Mac-Window-*.pair.json` 连接 Windows v0.6.0 或更新版本的 `2-Mac.cmd`。只读也会传输所选窗口的截图。每次配对仅限一个窗口任务，三分钟内最多两次输入确认，释放后重新配对。
+
+**Mac v0.6.1 逐次确认**　传完文件后点一下原窗口标题栏。第二轮接续时若目标仍在后台，Mac 会提示切回，最多等待 25 秒。只需切回窗口，系统不会自动点击或写字。取到前台新图后，每次操作分别显示红圈、目标和拟替换文字，25 秒未批准即拒绝。审批前和实际执行前都要通过画面与控件检查。
 
 [Pair-Windows.command](Pair-Windows.command) 的 `1` 仍用于三轮验收，`2` 或 [2-Codex-Chat.command](2-Codex-Chat.command) 用于隔离计数器对话，`3` 为单窗口模式。以下验收命令适用于 POSIX 调用端。
 
@@ -69,7 +71,7 @@ npm run counter -- click
 
 同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机请使用[跨机接入指南](CONNECT.md)。调用方在已核实 SSH 主机身份并配置专用别名后，用 [tunnel.sh](examples/tunnel.sh) 建立回环转发，再用 [preflight.mjs](examples/preflight.mjs) 核对环境、目标与输入策略。预检不申请租约或截图，转发和电脑端服务分别前台运行。
 
-如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.6.0.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.6.0.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
+如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.6.1.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.6.1.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
 
 **普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 
@@ -108,7 +110,7 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 5. `--confirm` 会在服务终端显示任务、会话、目标、坐标和拟写入的文本。只在核实无误时输入当次随机确认码。其他回复拒绝，批准与切换窗口共限 30 秒。批准后有 4 秒切回目标窗口。若画面、焦点或控件变化，重新观察并重新判断。频繁变化的窗口可能持续被拒绝。
 6. 结束时调用 `release`。切换窗口或应用重启后，停止服务并重新选择。按 Ctrl+C 可直接停止主机。停止或取消无法撤回已经发给系统的动作。
 
-`--ttl` 以秒计，默认 180，范围 1 到 600。输入模式的 `--max-actions` 默认 1，范围 1 到 100。进入审批或原生执行的尝试占用一次额度。真实窗口未显式指定 `--confirm` 时始终只读。`--read-only` 也能将演示切为只读。
+`--ttl` 以秒计，默认 180，范围 1 到 600。输入模式的 `--max-actions` 默认 1，范围 1 到 100。预检查失败不占用操作额度。进入审批或原生执行的尝试占用一次额度。真实窗口未显式指定 `--confirm` 时始终只读。`--read-only` 也能将演示切为只读。
 
 ## 4　验收与排查
 
