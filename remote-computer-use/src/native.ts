@@ -4,14 +4,21 @@ import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { Fault } from './errors.ts';
 
-export const targetSchema = z.strictObject({
-  bundleId: z
-    .string()
-    .max(180)
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]+$/),
-  pid: z.int().min(1).max(2147483647),
-  windowId: z.int().min(1).max(4294967295),
-});
+export const targetSchema = z
+  .strictObject({
+    bundleId: z
+      .string()
+      .max(180)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]+$/),
+    pid: z.int().min(1).max(2147483647),
+    windowId: z.int().min(1).max(4294967295),
+    // Host-only marker. The filename can appear in the authorized PNG, not the pairing data.
+    document: z
+      .string()
+      .regex(/^SWARM-[A-F0-9]{12}\.txt$/)
+      .optional(),
+  })
+  .refine((t) => t.document === undefined || t.bundleId === 'com.apple.TextEdit');
 export type WindowTarget = z.infer<typeof targetSchema>;
 
 export const frame = z.strictObject({
@@ -65,7 +72,11 @@ export class NativeDesktop implements Desktop {
     const args = [backend as string];
     if (backend === 'macos') {
       if (!target) throw new Fault('target_unavailable');
-      args.push(target.bundleId, String(target.pid), String(target.windowId));
+      const checked = targetSchema.parse(target);
+      if (checked.document) {
+        args[0] = 'textedit';
+        args.push(checked.document, String(checked.pid), String(checked.windowId));
+      } else args.push(checked.bundleId, String(checked.pid), String(checked.windowId));
     }
     const child = (this.#child = spawn(binary, args, {
       env: { PATH: '/usr/bin:/bin' },

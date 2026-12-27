@@ -301,6 +301,8 @@ export class Computer {
             'approval_denied',
             'invalid_input',
             'unsupported_control',
+            'document_scope',
+            'document_changed',
             'lease_gone',
             'stale_frame',
           ].includes(e.message));
@@ -333,7 +335,8 @@ export class Computer {
       busy: false,
       awaitingResume: binding.observe_first === true,
       needsFocus: false,
-      remaining: this.#maxActions,
+      // Keep v2's two-action pairing envelope. A pinned document allows one approval.
+      remaining: this.#config.target?.document ? Math.min(1, this.#maxActions) : this.#maxActions,
       abort: new AbortController(),
     };
     return grant;

@@ -9,6 +9,7 @@ export function operatorCommand(command, ...args) {
   const r = spawnSync(driver, [command, ...args], {
     env,
     encoding: 'utf8',
+    timeout: ['open-textedit', 'check-textedit'].includes(command) ? 15000 : undefined,
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   if (r.status !== 0) throw Error('driver_unavailable');

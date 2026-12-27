@@ -29,9 +29,17 @@ v0.6.0 引入的 `swarm-windows-v2` 配对文件仅用于 `mode=window`。原 `s
 - Mac v0.6.2 在单窗口共享结束后向本机终端输出统计。画面次数按成功的 `observe` 计数，写入与点击按不同的 `applied` 回执计数。回执查询份数仅统计在 `applied` 后至少被 `receipt` 查询过一次的操作。重复查询、重放原动作和仅查询 `processing` 均不会增加份数。已登记的 `rejected`、`unknown`、`processing` 分列，入口校验失败不生成回执。统计不进入协议响应，不记录图片或文字，也不判断客户端是否看到了最终画面。
 - 请在 `release` **之前**取回回执并观察结果。单窗口配对会在释放、到期或机主结束后关闭服务并清理本次配对文件。普通服务仍沿用下文的回执保留规则。
 
+### 文本编辑的额外限制
+
+Mac v0.7.0 的入口 `4` 沿用单窗口 v2。配对文件和 `identify` 表示通用权限上限，以便 Windows v0.6.x 直接接入。专用入口在本机收紧权限。逐次确认时 `resume.remaining_actions` 最多为 1，出现确认请求即占用，拒绝后也不恢复。只读仍为 0。调用方不可传入路径、指定文件或放宽权限。
+
+1. Mac 在私有目录新建一份空白纯文本文档，并用单独的系统文本编辑实例打开。每次取图核对应用、进程、窗口、文件、访问权限与正文状态。文件名可在授权截图的标题栏中看到。配对文件和回执不包含文件名或路径。
+2. 对话端先观察文件名和空白正文，接续后以新截图复核。只有正文中央的常规文本区域适合作为坐标。唯一允许的动作是向空白正文发一次 `set_text`，内容必须完整等于 `SWARM 文档测试`。禁止点击和补发。插入光标闪烁时驱动只会短暂等待原画面再次出现，仍要求整张 PNG 一致。
+3. `applied` 表明系统已接受写入且驱动已从原正文控件回读到指定内容。调用方必须先查原回执、再观察画面、最后释放。若已发出写入却无法确认，按 `outcome_unknown` 处理。释放后 Mac 才在本地核对自动保存的 UTF-8 文件，最多等待 45 秒。磁盘结果只显示在本机终端。
+
 ## 专用验收服务
 
-v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.2/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.0/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
 
 每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
 
@@ -96,6 +104,7 @@ v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿�
 | `busy`、`lease_gone` | 已占用时等待。租约已失效时先查询在途操作，不沿用旧帧 |
 | `read_only`、`action_limit`、`approval_denied`、`request_cancelled` | 停止该动作，不自动申请新租约绕过限制 |
 | `stale_frame`、`not_foreground`、`target_obstructed`、`focus_changed`、`window_mismatch` | 由机主核实目标与遮挡，切回原窗口并重新观察。已登记的动作先查原回执，禁止自动补发 |
+| `document_scope`、`document_changed` | 文字、动作、正文或文件不符合本轮限定。停止输入，核对本机文档并结束共享 |
 | `screen_recording_required`、`accessibility_required`、`unsupported_control`、`capture_failed` | 检查当前运行环境的权限和控件支持范围 |
 | `receipt_missing`、`receipt_capacity`、`outcome_unknown`、`driver_unavailable` | 暂停并核对应用与已有回执，禁止盲目重放 |
 

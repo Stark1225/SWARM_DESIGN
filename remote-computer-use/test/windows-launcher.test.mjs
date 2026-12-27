@@ -97,6 +97,14 @@ test('sharing starts only with explicit local consent, defaults to a read-only p
     /accessibility_required/,
   );
   await assert.rejects(run(['2'], undefined, { ...target, windowId: 0 }), /target_unavailable/);
+  await assert.rejects(
+    run(['2'], undefined, {
+      ...target,
+      bundleId: 'com.apple.TextEdit',
+      document: 'SWARM-' + 'A'.repeat(12) + '.txt',
+    }),
+    /target_unavailable/,
+  );
 });
 
 test('the Mac summary reports unique queries without claiming to verify the screen or leaking inputs', async () => {
@@ -127,4 +135,38 @@ test('the Mac summary reports unique queries without claiming to verify the scre
   assert.match(interrupted, /处理中 1 次/);
   assert.match(interrupted, /不要补发/);
   assert.doesNotMatch(interrupted, /private|0\/0|验收通过/);
+});
+
+test('TextEdit shortcut pins a fresh file only with Mac consent and never calls the generic picker', async () => {
+  const menu = await select(['４', '']);
+  const direct = await select([''], undefined, 'textedit');
+  assert.equal(menu.selected.mode, 'textedit');
+  assert.match(menu.prompts[0], /4.*文本编辑/);
+  assert.deepEqual(direct.selected, menu.selected);
+  const { chooseWindow } = await import('../scripts/windows-host.mjs');
+  async function choose(replies, accessibility = true) {
+    const prompts = [];
+    const choice = await chooseWindow({
+      textEdit: true,
+      permissions: { screen_recording: true, accessibility },
+      pick: () => assert.fail('must not list existing documents'),
+      answer: async (sentence) => {
+        prompts.push(sentence);
+        assert(replies.length, 'unexpected prompt');
+        return replies.shift();
+      },
+    });
+    return { choice, prompts };
+  }
+  assert.equal((await choose(['0'])).choice, undefined);
+  assert.equal((await choose(['2', ''])).choice, undefined);
+  const read = await choose(['', 'Y']);
+  assert.deepEqual(read.choice, { source: 'textedit', policy: 'read_only' });
+  assert.match(read.prompts.at(-1), /只读/);
+  const confirm = await choose(['2', 'y']);
+  assert.deepEqual(confirm.choice, { source: 'textedit', policy: 'confirm_each' });
+  assert.match(confirm.prompts.at(-1), /SWARM 文档测试/);
+  assert.match(confirm.prompts.at(-1), /空白/);
+  assert.match(confirm.prompts.at(-1), /保存/);
+  await assert.rejects(choose([], false), /textedit_accessibility/);
 });

@@ -12,11 +12,14 @@ final class MacWindow: Desktop {
     let bundleID: String
     let pid: pid_t
     let windowID: CGWindowID
+    let document: TextEditSample?
+    private var wroteDocument = false
     // Keep the original process instance for the lifetime of this window. A fresh lookup
     // by PID can briefly fail when another instance of the same app exits.
     private let application: NSRunningApplication?
 
-    init(bundleID: String, pid: pid_t, windowID: CGWindowID) {
+    init(bundleID: String, pid: pid_t, windowID: CGWindowID, document: TextEditSample? = nil) {
+        self.document = document
         self.bundleID = bundleID
         self.pid = pid
         self.windowID = windowID
@@ -44,7 +47,7 @@ final class MacWindow: Desktop {
         return app
     }
 
-    private func target(requireUnique: Bool = false) async throws -> SCWindow {
+    func target(requireUnique: Bool = false) async throws -> SCWindow {
         guard selectedApplication != nil else { throw DriverError.targetMissing }
         let windows = try await Self.windows(for: bundleID, includePanels: requireUnique)
         guard
@@ -73,8 +76,22 @@ final class MacWindow: Desktop {
     }
 
     func observe(requireFocus: Bool) async throws -> Capture {
-        let window = try await target(requireUnique: requireFocus)
+        var image = try await capture(requireFocus: requireFocus)
+        guard document != nil && requireFocus else { return image }
+        // Choose a stable frame, not one sampled during the insertion point's fade.
+        for _ in 0..<9 {
+            try await Task.sleep(for: .milliseconds(85))
+            let next = try await capture(requireFocus: true)
+            if next.bounds == image.bounds && next.image == image.image { return next }
+            image = next
+        }
+        throw DriverError.stale
+    }
+
+    private func capture(requireFocus: Bool) async throws -> Capture {
+        let window = try await target(requireUnique: requireFocus || document != nil)
         let rect = window.frame
+        let state = document != nil ? try documentState(in: rect) : nil
         if requireFocus {
             guard AXIsProcessTrusted() else { throw DriverError.controlPermission }
             guard focused(rect: rect) else { throw DriverError.notForeground }
@@ -96,13 +113,14 @@ final class MacWindow: Desktop {
             let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
         else { throw DriverError.captureFailed }
         if requireFocus && !focused(rect: rect) { throw DriverError.notForeground }
+        if let state, try documentState(in: rect) != state { throw DriverError.documentChanged }
         return Capture(
             target: "\(bundleID):\(pid):\(windowID)", image: png,
             width: image.width, height: image.height, bounds: rect)
     }
 
     // The OS receives actions on a verified UI element, never global mouse or keyboard events.
-    private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+    func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else {
             return nil
@@ -118,7 +136,7 @@ final class MacWindow: Desktop {
         return matchesBounds(window as! AXUIElement, rect: rect)
     }
 
-    private func matchesBounds(_ axWindow: AXUIElement, rect: CGRect) -> Bool {
+    func matchesBounds(_ axWindow: AXUIElement, rect: CGRect) -> Bool {
         guard let p = attribute(axWindow, kAXPositionAttribute),
             let s = attribute(axWindow, kAXSizeAttribute),
             CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID()
@@ -178,7 +196,22 @@ final class MacWindow: Desktop {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
             throw DriverError.notForeground
         }
-        let fresh = try await observe()
+        if document != nil {
+            guard action.type == "set_text", action.text == TextEditSample.text, !wroteDocument
+            else { throw DriverError.documentScope }
+        }
+        var fresh = try await capture(requireFocus: document != nil)
+        // The caret blinks even in an empty TextEdit document. We can wait for the exact
+        // original PNG. Never mask pixels, change the approved frame or replay input.
+        if document != nil {
+            for _ in 0..<12 {
+                guard let bounds = fresh.bounds, frame.bounds == bounds,
+                    try documentState(in: bounds) == "empty" else { throw DriverError.documentChanged }
+                if fresh.image == frame.image { break }
+                try await Task.sleep(for: .milliseconds(90))
+                fresh = try await capture(requireFocus: true)
+            }
+        }
         guard let rect = fresh.bounds, frame.bounds == rect, frame.target == fresh.target,
             frame.width == fresh.width, frame.height == fresh.height, frame.image == fresh.image
         else { throw DriverError.stale }
@@ -186,8 +219,19 @@ final class MacWindow: Desktop {
             x: rect.minX + (Double(action.x) + 0.5) * rect.width / Double(frame.width),
             y: rect.minY + (Double(action.y) + 0.5) * rect.height / Double(frame.height))
         let element = try control(at: point, rect: rect)
-        guard let role = attribute(element, kAXRoleAttribute) as? String,
-            attribute(element, kAXEnabledAttribute) as? Bool == true
+        guard let role = attribute(element, kAXRoleAttribute) as? String else {
+            throw DriverError.notControl
+        }
+        var enabled: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(element, kAXEnabledAttribute as CFString, &enabled)
+        if document != nil {
+            guard role == kAXTextAreaRole else { throw DriverError.notControl }
+            _ = try documentState(in: rect, input: element)
+        }
+        // TextEdit omits AXEnabled on its standard editor. An explicit false, an AX
+        // failure, or a missing attribute on any ordinary window must still fail.
+        guard (status == .success && enabled as? Bool == true)
+            || (document != nil && status == .attributeUnsupported)
         else { throw DriverError.notControl }
         let subrole = attribute(element, kAXSubroleAttribute) as? String
         guard subrole != kAXSecureTextFieldSubrole else { throw DriverError.notControl }
@@ -216,6 +260,7 @@ final class MacWindow: Desktop {
         guard CFEqual(element, try control(at: point, rect: rect)) else {
             throw DriverError.focusChanged
         }
+        if document != nil { _ = try documentState(in: rect, input: element) }
         guard Date().timeIntervalSince1970 * 1000 < expiry else { throw DriverError.expired }
         return invoke
     }
@@ -229,6 +274,10 @@ final class MacWindow: Desktop {
         let invoke = try await verifiedAction(action, frame: frame, expiry: expiry)
         // A transport/AX timeout can occur after a side effect. The caller must reconcile, never replay.
         guard invoke() == .success else { throw DriverError.unknown }
+        if document != nil {
+            wroteDocument = true
+            guard (try? await documentState()) == "matched" else { throw DriverError.unknown }
+        }
         return [:]
     }
 }

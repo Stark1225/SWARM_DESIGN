@@ -6,19 +6,20 @@
 
 ## 当前进展
 
-**Windows 与 Mac 的单窗口双机验收已通过。** Windows 上的 Codex CLI 经 SSH 接续同一任务，在 Mac 独立测试应用中写入中文并单击一次加号。Windows 核对两份 `applied` 回执和最终画面，读数由 0 变为 1，文字保留。Mac v0.6.1 记录了两次执行、两次回执查询和任务释放，随后关闭了本次共享。
+**[Mac v0.7.0](CHANGELOG.md) 已能读写系统自带的“文本编辑”测试文档。** 本机经真实 OpenSSH 和离线 Codex CLI 确认新文档为空，写入一次“SWARM 文档测试”，查回执、核对新画面、释放任务，最后核对自动保存的文件。实体 Windows 到 Mac 的文档验收待完成。
 
-[Mac v0.6.2](CHANGELOG.md) 在任务结束时显示按操作去重的本机汇总。Windows v0.6.0 和 v0.6.1 可继续使用原有 `2-Mac.cmd`。v0.5.x 用户请先按[升级与配对步骤](remote-computer-use/WINDOWS.md)更新便携包。
+独立测试应用已通过双机验收。Windows v0.6.x 可继续使用原有 `2-Mac.cmd`。v0.5.x 用户请先按[升级与配对步骤](remote-computer-use/WINDOWS.md)更新便携包。
 
 ## 如何启动
 
-Mac 双击 [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command)，确认账户后选 `1` 打开独立测试窗口，默认只读。需要写字和点击时选 `2` 逐次确认。传完新配对文件后回到测试窗口。接续时若提示切回，请在 25 秒内点窗口标题栏，等待新截图。写字和点击要分别核对红圈并批准。
+验证真实应用时，Mac 双击 [4-TextEdit.command](remote-computer-use/4-TextEdit.command)。回车进入只读模式。测试写入则在权限菜单选 `2`，核对后输入 `Y`。通过私密方式把本次配对文件传到 Windows，切回刚打开的空白文档。Windows 端使用原有 `2-Mac.cmd`，按[两轮指令](remote-computer-use/WINDOWS.md)操作。
 
 | Mac 启动入口 | Windows 端 | 使用范围 |
 | --- | --- | --- |
 | [Pair-Windows.command](remote-computer-use/Pair-Windows.command) 选 `1` | `2-Mac.cmd` | 三轮自动验收，无需模型 |
 | [2-Codex-Chat.command](remote-computer-use/2-Codex-Chat.command) 或选 `2` | `2-Mac.cmd` | 中文对话控制隔离计数器 |
 | [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command) 或选 `3` | v0.6.0 起的 `2-Mac.cmd` | 一个 Mac 应用窗口，单次任务，释放即撤销 |
+| [4-TextEdit.command](remote-computer-use/4-TextEdit.command) 或选 `4` | v0.6.0 起的 `2-Mac.cmd` | 新建空白文档，默认只读。授权时仅可确认一次固定文字写入 |
 
 ## 双机验收范围
 
@@ -34,7 +35,7 @@ Mac 双击 [3-Mac-Window.command](remote-computer-use/3-Mac-Window.command)，�
 2. Mac 电脑端只捕获机主选定的窗口。默认只读。逐次确认时，Mac 在批准前和执行前分别核对窗口、画面与控件。
 3. 每个输入都要有新画面和独立的操作编号。对话端查回执后重新观察，核实可见结果再释放。操作结果未知时停止输入，禁止补发。
 
-**下一步**　用指定业务应用的空白测试窗口做只读观察，核对目标与可见控件。确认目标支持标准辅助功能控件后，再用测试数据验证可撤销的输入。当前双机实测仅覆盖项目自带应用，尚未验证第三方应用或多任务调度。
+**下一步**　用两台实体机验证同一文档的写入、回执、画面与本机保存结果。之后再接入 SWARM_DESIGN 的任务调度。
 
 ## 文档与交付
 

@@ -1,14 +1,32 @@
 # Windows x64 便携对话端
 
-适用于 Intel 或 AMD 处理器的 Windows 10/11。电脑上已有 Codex 桌面版时可以保留。下载或接收机主提供的 `SWARM_DESIGN-Codex-CLI-Windows-x64-v0.6.2.zip`，在自己的本地用户目录“全部解压”。预留约 1 GB。Windows 端无需预装 Node.js、npm 或 WSL。
+适用于 Intel 或 AMD 处理器的 Windows 10/11。电脑上已有 Codex 桌面版时可以保留。下载或接收机主提供的 `SWARM_DESIGN-Codex-CLI-Windows-x64-v0.7.0.zip`，在自己的本地用户目录“全部解压”。预留约 1 GB。Windows 端无需预装 Node.js、npm 或 WSL。
 
-**已经在用 Windows v0.6.0 或 v0.6.1**　继续用现有的 `2-Mac.cmd`。Mac v0.6.2 可直接配对，结束后增加本机统计。旧任务已经释放时，旧的校验码和标识也不再适用。
+**已经在用 Windows v0.6.x**　继续用现有的 `2-Mac.cmd`。Mac v0.7.0 的文本编辑测试可直接配对。旧任务已经释放时，旧的校验码和标识也不再适用。
 
 ## Windows 已装 v0.5.x
 
 1. 关闭便携 CLI 旧窗口，把 `SWARM_DESIGN-Windows-Update-v0.5.x-to-v0.6.0.zip` 解压到现有的 `SWARM-CLI` 目录。应直接看到 `2-Mac.cmd`、`runtime` 和 `windows`，允许覆盖同名文件。这个小补丁需要原包的运行程序。
 2. 双击 `3-Check.cmd`，确认显示 **v0.6.0** 且校验通过。仍显示旧版时，检查是否多解压了一层文件夹。也可把新版完整包解压到新的空目录。原便携账号配置保留。
-3. 关闭旧配对，用 Mac v0.6.2 重新生成文件。旧版 Windows 不识别单窗口文件。Windows 端继续使用 `2-Mac.cmd`。
+3. 关闭旧配对，用 Mac v0.7.0 重新生成文件。旧版 Windows 不识别单窗口文件。Windows 端继续使用 `2-Mac.cmd`。
+
+## 用真实的“文本编辑”测试空白文档
+
+已用 Windows 完成独立测试窗口的写入和点击时，继续使用原有的账户、内网和 Windows 便携包。首次使用请先看下方的跨机准备。
+
+1. **Mac** 双击 [4-TextEdit.command](4-TextEdit.command)，或在 [Pair-Windows.command](Pair-Windows.command) 选 `4`。核对内网地址和 Mac 短用户名。权限选 `2` 逐次确认，核对后输入 `Y`。回车默认只读，不能写字。两种权限都需要终端已有屏幕录制与辅助功能授权。
+2. **新文档** Mac 自动打开一份新的 `SWARM-…txt` 空白文档。只把本轮的 `Mac-Window-Confirm-*.pair.json` 通过私密方式传给自己的 Windows。保持配对终端打开，切回这份新文档。不要手动输入、保存、切换标签页或打开其他文档。
+3. **Windows** 双击 `2-Mac.cmd`，拖入新配对文件，回车后输入 Mac 显示的 12 位校验码。核对“Mac 单窗口”、账户、`com.apple.TextEdit` 和逐次确认权限，确认一致后输入 `Y`，按 SSH 提示登录。旧包仍会介绍单窗口通用的两次输入上限。本模式只允许一次确认，禁止点击。
+4. **同一会话内分两次发送**。第一轮返回文件名后核对标题，确认正文为空，再发第二轮。任务最多三分钟。
+
+> 只观察已授权的 Mac 文本编辑窗口，告诉我文件名和正文是否为空。保留当前任务，等我下一条指令。
+
+> 接续原任务，重新观察。仅当仍是上一轮的同一份 SWARM 测试文档且正文为空时，在正文中央用 set_text 写入“SWARM 文档测试”一次。查原回执，再观察并报告文件名、正文和状态。不点击、不保存、不切窗、不补发。若不符、被拒或结果不明就停止输入，最后释放任务。
+
+5. **Mac 批准一次**。如提示切回，请在 25 秒内点一下新文档标题栏。看到确认框时核对文件名、空白正文、红圈位置和待写文字。完全一致时才批准，否则拒绝。审批超时或拒绝后停止，不再申请输入。
+6. **核对结果**。Windows 的原回执应为 `applied`，新画面应显示同一文件和指定正文，最后为 `released`。Mac 汇总应显示写入 1 次、点击 0 次、成功回执已查询 1/1 份。共享关闭后最多等 45 秒，出现“磁盘核对通过”才算确认保存。若未确认，保留原文档核对，不要再次写入。文档留在 Mac 的 `.local/textedit/`。Windows 退出后删除本轮配对副本。
+
+若只想观察，Mac 权限选 `1`，传 `Mac-Window-Read-*.pair.json`，Windows 只发“观察当前文本编辑窗口，报告文件名与正文是否为空，然后释放任务”。
 
 ## 单窗口快速上手
 
@@ -60,7 +78,7 @@
 
 1. 两台电脑接入同一个受信任的 IPv4 内网。Windows 需有系统的 [OpenSSH 客户端](https://learn.microsoft.com/zh-cn/windows-server/administration/openssh/openssh_install_firstuse)，缺少时从“设置 → 可选功能”添加客户端。
 2. Mac 机主确认允许的 SSH 账户和本地端口转发。使用系统远程登录时，按 [Apple 说明](https://support.apple.com/zh-cn/guide/mac-help/mchlp1066/mac)在“系统设置 → 通用 → 共享”中只允许需要的账户。SSH 账户本身可能具有远程登录和文件访问能力。测试结束后按需关闭。脚本不启用远程登录，不改防火墙、系统密钥或 SSH 授权。
-3. 在已按[电脑端说明](README.md)装好依赖的 Mac 上双击 [Pair-Windows.command](Pair-Windows.command) 或执行 `npm run pair:windows`。计数器测试在第一屏输入 `1` 自动验收或 `2` Codex 中文对话，按回车。单窗口请选择 `3` 并按上文操作。也可以直接双击 [2-Codex-Chat.command](2-Codex-Chat.command) 进入对话模式。只有一个内网地址时自动选取，有多个时选择 Windows 能访问的地址。输入获授权的 Mac 短用户名，按回车可使用当前账户。普通电脑端占用 7821 时应先正常停止。
+3. 在已按[电脑端说明](README.md)装好依赖的 Mac 上双击 [Pair-Windows.command](Pair-Windows.command) 或执行 `npm run pair:windows`。计数器测试在第一屏输入 `1` 自动验收或 `2` Codex 中文对话，按回车。普通单窗口选 `3`，文本编辑专用测试选 `4`。也可以直接双击 [2-Codex-Chat.command](2-Codex-Chat.command) 进入对话模式。只有一个内网地址时自动选取，有多个时选择 Windows 能访问的地址。输入获授权的 Mac 短用户名，按回车可使用当前账户。普通电脑端占用 7821 时应先正常停止。
 4. 保持 Mac 窗口打开。访达会选中本次的 `Codex-Chat-*.pair.json`（对话）或 `Auto-Check-*.pair.json`（验收）。用私密渠道把该文件传到自己的 Windows 用户目录。文件含临时令牌、内网地址、短用户名和 SSH 主机公钥。请勿发送到聊天、代码仓库或工单。
 5. 在 Windows 双击 `2-Mac.cmd`，将文件拖进已打开的命令窗口并回车，输入 Mac 屏幕上的 12 位校验码。核对显示的主机、用户和模式后输入 `Y`。若要对话却显示“三轮自动验收”，请退出并重新选取对话文件。登录由系统 OpenSSH 处理。未配置密钥时验收可能需要多次输入该 Mac 账户的密码。
 6. 完成后删除 Windows 上的配对副本。Mac 配对最长十分钟，机主随时可按 Control+C 结束。机主停止或到期会关闭电脑端并清理机主的配对文件。每次更换模式都需要重新配对。
@@ -94,7 +112,7 @@ v0.5.0 依赖 SSH 调试日志中的两行文字判断连接是否就绪。若�
 
 ## 排查与清理
 
-- 解压后请保留整个目录。若安全软件提示风险，先核对压缩包来源和 SHA-256，保留安全防护。可在 PowerShell 运行 `Get-FileHash .\SWARM_DESIGN-Codex-CLI-Windows-x64-v0.6.2.zip -Algorithm SHA256`，与机主通过可信渠道提供的摘要比对。
+- 解压后请保留整个目录。若安全软件提示风险，先核对压缩包来源和 SHA-256，保留安全防护。可在 PowerShell 运行 `Get-FileHash .\SWARM_DESIGN-Codex-CLI-Windows-x64-v0.7.0.zip -Algorithm SHA256`，与机主通过可信渠道提供的摘要比对。
 - 系统 OpenSSH 使用端口 22，Mac 端电脑服务只监听 `127.0.0.1:7821`。主机公钥不匹配时应停止核实。校验码用于匹配 Mac 屏幕与收到的文件，不能替代 SSH 登录或加密传输。
 - 请用 Windows 配对入口生成新文件。旧 POSIX 验收包的凭据、日常服务令牌与 Windows 配对文件互不替代。不要自行编辑配对文件。
 - 要清理便携版，可先在便携命令窗口执行 `codex logout`，备份自己的工作文件，再删除解压目录和当前用户的 `%LOCALAPPDATA%\SWARM_DESIGN`。不需要删除桌面版资料。
@@ -105,4 +123,4 @@ v0.5.0 依赖 SSH 调试日志中的两行文字判断连接是否就绪。若�
 
 构建输入缓存于 `.local/windows-cache/`。已有缓存时可用 `npm run pack:windows -- --offline`。开发中可加 `--preview` 在 `dist/.preview/` 检查工作区草稿，正式交付只用已提交的版本。
 
-`npm run check` 检查配置隔离、传输文件和完整性保护等。Mac 上的 `npm run test:windows` 用真实本机 OpenSSH、隔离计数器和本机同版本 Codex CLI 检查不依赖 shell 的连接逻辑。`npm run test:windows:window` 会打开项目自带的真实测试应用，核对单窗口权限、前后截图、确认与拒绝。两台实体机已完成三轮自动验收和隔离计数器中文对话。Mac v0.6.1 已通过双机单窗口验收。Windows 端核对了中文写入、一次加号点击、两份成功回执、最终画面和释放。Mac v0.6.2 的本机汇总另经本机 OpenSSH 与离线 Codex CLI 测试。
+`npm run check` 检查配置隔离、传输文件和完整性保护等。Mac 上的 `npm run test:windows` 用真实本机 OpenSSH、隔离计数器和本机同版本 Codex CLI 检查不依赖 shell 的连接逻辑。`npm run test:windows:window` 会打开项目自带的真实测试应用，核对单窗口权限、前后截图、确认与拒绝。两台实体机已完成三轮自动验收和隔离计数器中文对话。Mac v0.6.1 已通过双机单窗口验收。Windows 端核对了中文写入、一次加号点击、两份成功回执、最终画面和释放。Mac v0.6.2 的本机汇总经过 OpenSSH 与离线 Codex CLI 测试。`npm run test:textedit` 在 Mac 本机用同一链路验证系统文本编辑的只读、拒绝、单次写入、回执与文件保存。文本编辑尚待 Windows 实机复测。

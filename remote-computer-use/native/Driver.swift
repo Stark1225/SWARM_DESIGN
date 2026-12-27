@@ -15,6 +15,8 @@ enum DriverError: String, Error {
     case stale = "stale_frame"
     case notControl = "unsupported_control"
     case unknown = "outcome_unknown"
+    case documentChanged = "document_changed"
+    case documentScope = "document_scope"
 }
 
 typealias Record = [String: Any]
@@ -74,7 +76,33 @@ struct Driver {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let args = Array(CommandLine.arguments.dropFirst())
         let desktop: any Desktop
-        if args.first == "pick-window", args.count == 1 || args.count == 2 {
+        if args.count == 2, args[0] == "open-textedit" {
+            do {
+                let sample = try TextEditSample(args[1])
+                try write(try await sample.open())
+            } catch let e as DriverError {
+                try? write(["error": e.rawValue])
+            } catch {
+                try? write(["error": DriverError.targetMissing.rawValue])
+            }
+            return
+        } else if args.count == 4, ["check-textedit", "textedit"].contains(args[0]),
+            let pid = pid_t(args[2]), pid > 0, let id = CGWindowID(args[3]), id > 0
+        {
+            do {
+                let sample = try TextEditSample(args[1])
+                let window = MacWindow(bundleID: TextEditSample.bundle, pid: pid,
+                    windowID: id, document: sample)
+                if args[0] == "check-textedit" {
+                    try write(["state": try await window.documentState()])
+                    return
+                }
+                desktop = window
+            } catch {
+                try? write(["error": DriverError.documentChanged.rawValue])
+                return
+            }
+        } else if args.first == "pick-window", args.count == 1 || args.count == 2 {
             NSApplication.shared.setActivationPolicy(.accessory)
             NSApplication.shared.finishLaunching()
             do {

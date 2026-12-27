@@ -1,6 +1,6 @@
-SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.6.2
+SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.7.0
 
-Windows v0.6.0 或 v0.6.1 可继续使用现有 2-Mac.cmd，直接与 Mac v0.6.2 配对。
+Windows v0.6.x 可继续使用现有 2-Mac.cmd，直接与 Mac v0.7.0 配对。
 已有标准 v0.5.x 时，关闭旧启动器，把六文件更新包直接解压到同时有 2-Mac.cmd 和 runtime 的目录。
 覆盖同名文件，双击 3-Check.cmd 检查 v0.6.0。旧版不认识 Mac-Window 配对文件。
 
@@ -69,7 +69,22 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
      Mac v0.6.2 在任务关闭后显示写入、点击和已查回执的统计。两份成功回执都查过才会显示 2/2。
      画面通过 MCP 返回给 Codex。结果不确定时请先检查 Mac，避免重复点击。
 
-五　自检、更新与退出
+五　我想在 Mac 文本编辑中新建并验证空白文档
+
+  1. Mac 双击 4-TextEdit.command。确认内网地址和短用户名。权限选 2，核对后输入 Y。
+     默认 1 只读。两种权限都需要终端的屏幕录制与辅助功能授权。
+  2. 按第四节步骤 3 和 4 传文件并连接。保持新文档在前台，Windows 仍显示“Mac 单窗口”。
+     使用同一 Codex 对话分两轮发送，第一轮后核对 Mac 上的文件名和空白正文。
+     “只观察已授权的 Mac 文本编辑窗口，告诉我文件名和正文是否为空。保留当前任务，等我下一条指令。”
+     “接续原任务，重新观察。仅在同一份 SWARM 测试文档正文仍为空时，
+       在正文中央用 set_text 写入‘SWARM 文档测试’一次。查原回执，再观察并报告正文和状态。
+       不点击、不保存、不切窗、不补发。若不符、被拒或结果不明就停止输入，最后释放任务。”
+  3. Mac 核对文件、红圈和待写文字后批准一次。只允许这一次确认。
+     检查新画面和 applied 回执，释放任务。Mac 应显示写入 1 次、点击 0 次、回执查询 1/1。
+     共享结束后最多等 45 秒核对自动保存。若未确认，请检查 Mac 上的原文档，不要再次写入。
+     用完后删除 Windows 配对副本。
+
+六　自检、更新与退出
 
 双击 3-Check.cmd 核对包内文件、程序版本与 SSH 客户端。自检不登录、不访问 Mac、不调用模型。
 如果安全软件拦截，请核对压缩包 SHA-256 和来源，保留系统防护。不要单独拖出 exe 或 cmd 使用。
@@ -78,5 +93,5 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
 请不要转发 %LOCALAPPDATA%\SWARM_DESIGN 目录。只可分发最初的 ZIP。
 
 构建来源和版本见 bundle.json。随附软件的许可与声明见 licenses 和运行程序的 voice 目录。
-使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.6.2/remote-computer-use/WINDOWS.md
+使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.0/remote-computer-use/WINDOWS.md
 Codex CLI  https://learn.chatgpt.com/docs/cli

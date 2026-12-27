@@ -11,6 +11,7 @@ import component from '../package.json' with { type: 'json' };
 import { targetSchema } from '../src/native.ts';
 import { runHost } from './accept-host.ts';
 import { approveWindow, operatorCommand, prepareWindow } from './operator.mjs';
+import { startTextEdit, sampleText, waitForTextEditSave } from './textedit.mjs';
 import { startPractice } from './practice-window.mjs';
 import { pairCode, parsePair, privateAddress } from '../windows/portable.mjs';
 
@@ -28,7 +29,12 @@ function sshAvailable(address) {
   });
 }
 
-const labels = { accept: '1 · 自动验收', chat: '2 · Codex 中文对话', window: '3 · Mac 单窗口' };
+const labels = {
+  accept: '1 · 自动验收',
+  chat: '2 · Codex 中文对话',
+  window: '3 · Mac 单窗口',
+  textedit: '4 · 文本编辑空白文档',
+};
 
 export async function choosePairing({ answer, addresses, user, mode }) {
   if (mode !== undefined && !Object.hasOwn(labels, mode)) throw Error('configuration');
@@ -38,7 +44,8 @@ export async function choosePairing({ answer, addresses, user, mode }) {
         '\n  1   自动验收       三轮测试，无需登录 Codex\n' +
           '  2   Codex 中文对话  在 Windows 上用中文操作隔离计数器\n' +
           '  3   Mac 单窗口     选择独立测试窗口或已有应用，默认只读\n' +
-          '  0   退出\n\n选择模式，输入 1、2 或 3 再回车 > ',
+          '  4   文本编辑       新建空白测试文档，默认只读\n' +
+          '  0   退出\n\n选择模式，输入 1、2、3 或 4 再回车 > ',
       )
     )
       .trim()
@@ -47,6 +54,7 @@ export async function choosePairing({ answer, addresses, user, mode }) {
     if (choice === '1') mode = 'accept';
     if (choice === '2') mode = 'chat';
     if (choice === '3') mode = 'window';
+    if (choice === '4') mode = 'textedit';
   }
   if (!addresses.length) throw Error('lan');
   let host = addresses.length === 1 ? addresses[0] : undefined;
@@ -81,7 +89,7 @@ export async function choosePairing({ answer, addresses, user, mode }) {
   return { mode, host, user: account };
 }
 
-export async function chooseWindow({ answer, permissions, pick }) {
+export async function chooseWindow({ answer, permissions, pick, textEdit = false }) {
   if (permissions.screen_recording !== true) throw Error('screen_recording_required');
   async function menu(question) {
     while (true) {
@@ -89,18 +97,24 @@ export async function chooseWindow({ answer, permissions, pick }) {
       if (['0', '1', '2'].includes(value)) return value;
     }
   }
-  const source = await menu(
-    '\n  1   打开独立测试窗口（推荐）    用按钮和输入框练习\n' +
-      '  2   从 Mac 已打开的窗口中选择    只选可分享内容的应用\n' +
-      '  0   退出\n\n选择窗口，回车用 1 > ',
-  );
+  if (textEdit && permissions.accessibility !== true) throw Error('textedit_accessibility');
+  const source = textEdit
+    ? 'textedit'
+    : await menu(
+        '\n  1   打开独立测试窗口（推荐）    用按钮和输入框练习\n' +
+          '  2   从 Mac 已打开的窗口中选择    只选可分享内容的应用\n' +
+          '  0   退出\n\n选择窗口，回车用 1 > ',
+      );
   if (source === '0') return;
   const target = source === '2' ? await pick() : undefined;
   if (source === '2' && !target) return;
-  if (target && !targetSchema.safeParse(target).success) throw Error('target_unavailable');
+  if (target && (target.document !== undefined || !targetSchema.safeParse(target).success))
+    throw Error('target_unavailable');
   const access = await menu(
     '\n  1   只读观察（默认）\n' +
-      '  2   逐次确认，最多两次输入。每次都需在本机批准\n' +
+      (textEdit
+        ? '  2   逐次确认，只向新建的空白正文写入一次测试文字\n'
+        : '  2   逐次确认，最多两次输入。每次都需在本机批准\n') +
       '  0   退出\n\n选择权限，回车用 1 > ',
   );
   if (access === '0') return;
@@ -108,16 +122,24 @@ export async function chooseWindow({ answer, permissions, pick }) {
   const policy = access === '2' ? 'confirm_each' : 'read_only';
   const label = target
     ? [target.bundleId, target.pid, target.windowId].join(':')
-    : 'SWARM 独立测试窗口';
+    : textEdit
+      ? '文本编辑 · 新建空白纯文本文档（.local/textedit/）'
+      : 'SWARM 独立测试窗口';
   const consent = await answer(
     '\n授权目标  ' +
       label +
       '\n授权范围  ' +
-      (access === '2' ? '逐次确认（最多两次）' : '只读观察') +
+      (access === '2'
+        ? textEdit
+          ? '逐次确认，仅写入“' + sampleText + '”一次，不允许点击'
+          : '逐次确认（最多两次）'
+        : '只读观察') +
+      (textEdit ? '\n文档由“文本编辑”打开，可自动保存到本机。共享结束后文档保留。' : '') +
       '\n截图将发给 Windows 和当前 Codex 会话处理。请勿选择含隐私、密码或支付信息的窗口。' +
       '\n只允许本次任务。换标签页也会改变共享内容。输入 Y 同意并生成配对，其他输入取消 > ',
   );
   if (consent.trim().toUpperCase() !== 'Y') return;
+  if (textEdit) return { source: 'textedit', policy };
   return target ? { source: 'selected', target, policy } : { source: 'practice', policy };
 }
 
@@ -152,8 +174,10 @@ async function choose(mode) {
     const [type, key] = pub.trim().split(/\s+/);
     if (type !== 'ssh-ed25519' || !key) throw Error('ssh');
     const options = { mode: selected.mode, ssh: { host, user, port: 22, key } };
-    if (selected.mode !== 'window') return options;
+    const textEdit = selected.mode === 'textedit';
+    if (selected.mode !== 'window' && !textEdit) return options;
     const selection = await chooseWindow({
+      textEdit,
       answer: (text) => term.question(text),
       permissions: operatorCommand('doctor'),
       pick: () => {
@@ -161,7 +185,7 @@ async function choose(mode) {
         return chosen.cancelled ? undefined : chosen;
       },
     });
-    if (selection) return { ...options, selection };
+    if (selection) return { ...options, mode: 'window', selection };
   } finally {
     term.close();
     process.stdin.pause();
@@ -227,6 +251,8 @@ function showWindowError(code) {
     target_obstructed: '控件被遮挡，请检查目标窗口。',
     target_unavailable: '目标窗口已不可用。请重新选择窗口和配对。',
     approval_denied: '未获批准或确认超时。没有执行该次输入。',
+    document_scope: '已拦截。本轮只可向新建的空白正文写入指定文字一次，禁止点击或更换内容。',
+    document_changed: '文件、窗口或正文与本次测试不符。请停止操作，核对原文档后结束本轮。',
     unsupported_control: '目标位置不支持这项操作。仅支持标准按钮及可写的普通文本框。',
     action_limit: '已达到本次操作上限，请核对画面并结束任务。',
     outcome_unknown: '无法确定操作是否已生效。请先在 Mac 核对结果，不要重复操作。',
@@ -242,8 +268,9 @@ async function main() {
   if (!options) return;
   const { mode, ssh, selection } = options;
   const practice = selection?.source === 'practice' ? await startPractice() : undefined;
+  const document = selection?.source === 'textedit' ? await startTextEdit() : undefined;
   try {
-    const target = practice?.target ?? selection?.target;
+    const target = document?.target ?? practice?.target ?? selection?.target;
     if (mode === 'window') {
       if (!target) throw Error('target_unavailable');
       const current = operatorCommand('windows', target.bundleId);
@@ -273,7 +300,7 @@ async function main() {
         const raw = await readFile(pair, 'utf8');
         const scope = parsePair(raw);
         const code = pairCode(raw).match(/.{4}/g).join('-');
-        console.log('\n配对已就绪    ' + labels[options.mode]);
+        console.log('\n配对已就绪    ' + labels[document ? 'textedit' : options.mode]);
         if (window) {
           console.log(
             '授权窗口  ' +
@@ -281,6 +308,12 @@ async function main() {
               '    ' +
               (scope.input_policy === 'read_only' ? '只读' : '逐次确认'),
           );
+          if (document) {
+            console.log('测试文件  ' + document.target.document + '    已核实正文为空。');
+            console.log('Windows 端仍显示“Mac 单窗口”。只共享新文档，不要在此窗口打开其他文件。');
+            if (scope.input_policy === 'confirm_each')
+              console.log('本机限制更严。只允许把“' + sampleText + '”写入空白正文一次，不能点击。');
+          }
           console.log('Windows 端需 v0.6.0 或更新版本。传好文件后请切回所选窗口，保持在前台。');
           if (scope.input_policy === 'confirm_each')
             console.log(
@@ -312,6 +345,15 @@ async function main() {
             : '已取消单窗口共享。',
       );
       console.log(formatWindowSummary(result.windowSummary));
+      if (document && result.windowSummary.writes === 1) {
+        console.log('本机已回读正文。共享已关闭，正在核对文本编辑的自动保存，最多等 45 秒。');
+        const state = await waitForTextEditSave(target);
+        console.log(
+          state === 'saved'
+            ? '磁盘核对通过，已保存  ' + target.document
+            : '界面已写入，未确认文件保存。请核对原文档，不要补发。',
+        );
+      }
     } else if (options.mode === 'chat') {
       console.log('对话配对已关闭。');
     } else if (result.status === 'passed') {
@@ -331,11 +373,14 @@ const errors = {
   practice_failed: '独立测试窗口启动失败。请检查 Swift 编译环境，重新运行启动器。',
   driver_unavailable: '无法启动 Mac 窗口选择器，请检查电脑端构建及图形登录。',
   capture_failed: '无法读取可选窗口列表，请核对终端的屏幕录制权限。',
-  configuration: '请选择自动验收、Codex 中文对话或 Mac 单窗口。',
+  configuration: '请选择自动验收、Codex 中文对话、Mac 单窗口或文本编辑。',
   ssh: '未检测到已开启的 Mac 远程登录或 Ed25519 主机公钥。请在系统设置的“通用 → 共享 → 远程登录”中核对授权。仅使用 Windows CLI 无需开启它。',
+  textedit_accessibility:
+    '核对文档和正文需要终端的“辅助功能”权限，只读模式也需要。请在“系统设置 → 隐私与安全性 → 辅助功能”中核对。',
+  document_changed: '无法核实新建的空白文档，已停止共享。请检查文本编辑是否已正常打开。',
   lan: '请选择本机有效的内网 IPv4 地址，并确认两台电脑在受信任的同一内网。',
   invalid_pair: '请检查 Mac 短用户名和本机 SSH 公钥。',
-  private_directory: '请检查 .local 和 .local/acceptance 的目录所有权及访问权限。',
+  private_directory: '请检查 .local、.local/acceptance 和 .local/textedit 的目录所有权及访问权限。',
   EADDRINUSE: '本机 7821 端口已占用。请先结束上一次电脑端服务。',
 };
 if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url))
