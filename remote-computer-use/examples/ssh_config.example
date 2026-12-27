@@ -1,0 +1,10 @@
+# Private template for the CLI machine. Use a verified host and existing SSH credentials.
+Host swarm-mac
+    HostName authorized-mac.invalid
+    User authorized-user
+    Port 22
+    IdentityFile ~/.ssh/swarm_rcu
+    IdentitiesOnly yes
+    UserKnownHostsFile ~/.ssh/known_hosts
+    StrictHostKeyChecking yes
+    ForwardAgent no

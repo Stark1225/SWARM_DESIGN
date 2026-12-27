@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setup } from './support.ts';
+import { sshFixture } from './ssh.ts';
 import { scriptedProvider } from './scripted-provider.ts';
 
 const live = process.env.RCU_DIALOGUE === 'chatgpt';
@@ -90,6 +91,10 @@ test(
         return true;
       },
     });
+    const viaSSH = process.env.RCU_TEST_SSH === '1';
+    assert(!(live && viaSSH), 'The SSH rehearsal is offline only.');
+    const ssh = viaSSH ? await sshFixture(t, host) : undefined;
+    let tunnel = await ssh?.open();
     const provider = live ? undefined : await scriptedProvider(t, host.token);
     const run = async (thread?: string) => {
       const enabled = thread ? nextTools : firstTools;
@@ -115,7 +120,7 @@ test(
               'model=' + JSON.stringify(model),
               'model_reasoning_effort="low"',
             ]),
-        'mcp_servers.swarm_rcu.url="' + host.url + '/mcp"',
+        'mcp_servers.swarm_rcu.url="' + (tunnel?.url ?? host.url) + '/mcp"',
         'mcp_servers.swarm_rcu.bearer_token_env_var="RCU_TOKEN"',
         'mcp_servers.swarm_rcu.required=true',
         'mcp_servers.swarm_rcu.enabled_tools=' + JSON.stringify(allowed),
@@ -257,6 +262,11 @@ test(
     assert.deepEqual(first.reply, { challenge, count: 0 });
     assert.equal(presses, 0);
     t.diagnostic('First turn read ' + challenge + ' at 0. Input remained locked.');
+    if (ssh && tunnel) {
+      await tunnel.stop();
+      tunnel = await ssh.open();
+      t.diagnostic('Reconnected with a new SSH transport before resuming the CLI conversation.');
+    }
     stage = 2;
     const second = await run(first.threadID);
     assert.equal(first.threadID, second.threadID);
@@ -295,6 +305,7 @@ test(
     const evidence = {
       mode,
       model,
+      ...(viaSSH ? { transport: 'OpenSSH', reconnected: true } : {}),
       same_thread: true,
       same_lease: true,
       presses,
@@ -305,8 +316,9 @@ test(
         ...(live ? { usage: turn.usage } : {}),
       })),
     };
-    await mkdir('.local/cli-test', { mode: 0o700, recursive: true });
-    await writeFile('.local/cli-test/' + mode + '.json', JSON.stringify(evidence, null, 2) + '\n', {
+    const evidenceDir = viaSSH ? '.local/ssh-test' : '.local/cli-test';
+    await mkdir(evidenceDir, { mode: 0o700, recursive: true });
+    await writeFile(join(evidenceDir, mode + '.json'), JSON.stringify(evidence, null, 2) + '\n', {
       mode: 0o600,
     });
     t.diagnostic(mode + ' · same conversation and lease, one click, receipt ' + proof);

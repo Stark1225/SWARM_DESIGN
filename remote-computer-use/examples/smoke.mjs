@@ -2,10 +2,18 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
+// These standalone clients only talk to the caller's loopback, including when --use-env-proxy is set.
+for (const key of ['NO_PROXY', 'no_proxy']) {
+  process.env[key] = [process.env[key], '127.0.0.1'].filter(Boolean).join(',');
+}
+
 const { RCU_TOKEN, RCU_ENV_ID, RCU_PORT = '7821' } = process.env;
 if (!RCU_TOKEN || !RCU_ENV_ID)
   throw Error('Set RCU_ENV_ID and RCU_TOKEN through a secure environment.');
-if (!/^\d{1,5}$/.test(RCU_PORT) || Number(RCU_PORT) > 65535) throw Error('Invalid RCU_PORT');
+if ((process.env.RCU_TARGET ?? 'demo-counter') !== 'demo-counter') throw Error('wrong_target');
+if ((process.env.RCU_INPUT_POLICY ?? 'demo_auto') !== 'demo_auto') throw Error('wrong_policy');
+if (!/^[1-9][0-9]{0,4}$/.test(RCU_PORT) || Number(RCU_PORT) > 65535)
+  throw Error('Invalid RCU_PORT');
 
 async function call(op, params = {}) {
   const res = await fetch('http://127.0.0.1:' + RCU_PORT + '/v1/' + op, {

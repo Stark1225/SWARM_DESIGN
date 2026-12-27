@@ -14,8 +14,12 @@ export async function setup(t: TestContext, overrides: Partial<HostOptions> = {}
     ...overrides,
   });
   t.after(() => host.close());
+  return { ...host, ...httpClient(host.url, token) };
+}
+
+export function httpClient(url: string, token: string) {
   async function request(operation: string, params: object = {}, signal?: AbortSignal) {
-    const res = await fetch(host.url + '/v1/' + operation, {
+    const res = await fetch(url + '/v1/' + operation, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify(params),
@@ -23,5 +27,5 @@ export async function setup(t: TestContext, overrides: Partial<HostOptions> = {}
     });
     return { status: res.status, body: await res.json() };
   }
-  return { ...host, token, request };
+  return { url, token, request };
 }

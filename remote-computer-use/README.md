@@ -2,7 +2,7 @@
 
 电脑端在这台 Mac 上运行。CLI 对话端通过 MCP 或 HTTP 发来结构化请求，电脑端只观察启动时选定的窗口，按策略执行操作，回传画面和回执。两种协议共用一套权限、租约和操作记录。模型登录、理解指令和多轮调度归 CLI 端。
 
-- **给对接方**　[接口约定](CONTRACT.md) · [OpenAPI 3.1](openapi.json) · [独立 HTTP 客户端](examples/smoke.mjs) · [两轮客户端](examples/two-turn.mjs) · [Codex 配置片段](examples/codex.toml)
+- **给对接方**　[跨机接入与验收](CONNECT.md) · [接口约定](CONTRACT.md) · [OpenAPI 3.1](openapi.json) · [独立 HTTP 客户端](examples/smoke.mjs) · [两轮客户端](examples/two-turn.mjs) · [Codex 配置片段](examples/codex.toml)
 - **默认模式**　隔离的 AppKit 计数器。它在内存中绘制，不读取现有桌面，不移动鼠标。每个租约允许一次操作。
 - **真实窗口**　macOS 14 及以上。只捕获指定窗口，默认只读。输入需要在本机逐次确认，支持标准按钮、勾选框、单选按钮和可写的普通文本控件。没有全屏读取、任意命令、剪贴板、全局按键或自动切换应用的接口。
 
@@ -57,13 +57,9 @@ npm run counter -- click
 
 ## 2　接入 CLI 或另一台电脑
 
-同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机器时，保留电脑端的本机监听，使用已有且获授权的私有连接。若可以通过 SSH 登录这台 Mac，可在**调用方**另开终端建立转发，将示例主机名和账户替换为已核实的目标。
+同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机请使用[跨机接入指南](CONNECT.md)。调用方在已核实 SSH 主机身份并配置专用别名后，用 [tunnel.sh](examples/tunnel.sh) 建立回环转发，再用 [preflight.mjs](examples/preflight.mjs) 核对环境、目标与输入策略。预检不申请租约或截图，转发和电脑端服务分别前台运行。
 
-```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:7821:127.0.0.1:7821 user@authorized-mac
-```
-
-调用方仍连自己的 `127.0.0.1:7821`。核对 SSH 主机身份，通过已有的安全凭据渠道提供 `RCU_TOKEN`，并单独登记预期的机器别名和目标窗口。测试结束后关闭转发。本项目不打开远程登录，不修改防火墙，不提供公网监听或公网上的 TLS 终止。
+如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的 CLI 对接包、电脑端源码包与 SHA-256 校验清单写入 `dist/`。对接方只需原始 CLI ZIP。两份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.3.0.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
 
 **普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 
@@ -112,11 +108,16 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 | `npm run test:codex` | 单独启动 Codex App Server，发现七个工具，通过 MCP 对演示窗口操作。使用临时配置，不发模型对话 |
 | `npm run test:resume` | 运行实际的 `codex exec` 和 `codex exec resume <原会话 ID>`。固定的本地测试服务提供协议响应，检查工具链、跨进程上下文与计数器回执，不调用在线模型 |
 | `npm run test:dialogue` | 另行选择的在线验收。用已有 ChatGPT 登录发送两轮中文指令，会消耗账号额度，具体配置见下文 |
+| `npm run test:ssh` | 本机启动临时 OpenSSH 服务和独立客户端。验证主机密钥、端口、允许的目的地、预检、三轮演示、重连和审批时断线取消 |
+| `npm run test:ssh:cli` | 两个实际 Codex CLI 进程使用本地固定响应，在两轮之间关闭再建立 SSH 通道，核对原会话、租约与回执 |
+| `npm run test:ssh:window` | Codex App Server 通过 MCP 和真实 SSH 转发操作自建 macOS 测试应用 |
 | `npm run test:window` | 启动项目自带的独立 macOS 应用，验证限定窗口取图、旧帧拒绝、中文写入、单击回执和重叠窗口拒绝 |
 | `npm run test:combined` | 由 Codex App Server 经 MCP 完成上项真实窗口验收 |
 | `npm run schema` | 依据代码中的参数定义重新生成 `openapi.json`，修改协议后再运行 `npm run check` |
 
-最后两种窗口测试需要已有的屏幕录制和辅助功能权限，会短暂显示测试窗口并取得焦点。它们以本次创建的应用 PID 和窗口编号为限定条件，测试程序只为自建应用提供自动确认，正常启动命令不提供这种模式。测试应用另行报告实际读到的文本、计数和回执。测试截图与脱敏结果放在 `.local/window-test/`，后续运行更新此目录。日常服务不主动保存截图或操作文本到磁盘，客户端和本地确认终端仍可能留存内容。
+三项 SSH 测试均在普通 macOS 用户下执行，使用系统自带的 OpenSSH，生成临时密钥和私有配置，仅监听 `127.0.0.1`，只允许到本轮服务端口的转发。测试结束后关闭转发、停止独立的 sshd 并移除临时身份。不会更改系统远程登录、用户 SSH 配置或防火墙。三项测试都不调用在线模型。CLI 和窗口的测试结果分别写入 `.local/ssh-test/scripted.json`、`.local/ssh-test/window/`。
+
+真实窗口测试需要已有的屏幕录制和辅助功能权限，会短暂显示测试窗口并取得焦点。它们以本次创建的应用 PID 和窗口编号为限定条件，测试程序只为自建应用提供自动确认，正常启动命令不提供这种模式。测试应用另行报告实际读到的文本、计数和回执。不经 SSH 的窗口测试将截图与脱敏结果放在 `.local/window-test/`，后续运行更新此目录。日常服务不主动保存截图或操作文本到磁盘，客户端和本地确认终端仍可能留存内容。
 
 ### Codex 两轮验收
 

@@ -2,6 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, lstat, writeFile, unlink } from 'node:fs/promises';
 
+// These standalone clients only talk to the caller's loopback, including when --use-env-proxy is set.
+for (const key of ['NO_PROXY', 'no_proxy']) {
+  process.env[key] = [process.env[key], '127.0.0.1'].filter(Boolean).join(',');
+}
+
 const { RCU_TOKEN, RCU_ENV_ID, RCU_PORT = '7821', RCU_THREAD_ID } = process.env;
 const folder = new URL('../.local/', import.meta.url);
 const session = new URL('counter-session.json', folder);
@@ -148,13 +153,11 @@ async function main() {
     'usage: observe | click | status | cancel',
   );
   requireCondition(
-    RCU_ENV_ID &&
-      RCU_TOKEN &&
-      /^\d{1,5}$/.test(RCU_PORT) &&
-      Number(RCU_PORT) > 0 &&
-      Number(RCU_PORT) <= 65535,
+    RCU_ENV_ID && RCU_TOKEN && /^[1-9][0-9]{0,4}$/.test(RCU_PORT) && Number(RCU_PORT) <= 65535,
     'invalid_configuration',
   );
+  requireCondition((process.env.RCU_TARGET ?? target) === target, 'wrong_target');
+  requireCondition((process.env.RCU_INPUT_POLICY ?? 'demo_auto') === 'demo_auto', 'wrong_policy');
   const info = await call('identify');
   requireCondition(
     info.version === '1' &&

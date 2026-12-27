@@ -1,6 +1,6 @@
 {
   "name": "swarm-remote-computer-use",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,8 +19,12 @@
     "test:resume": "npm run build && RCU_DIALOGUE=scripted node --test test/cli-resume.integration.ts",
     "test:dialogue": "npm run build && RCU_DIALOGUE=chatgpt node --test test/cli-resume.integration.ts",
     "test:codex": "npm run build && node --test test/codex.integration.ts",
+    "test:ssh": "npm run build && node --test test/ssh.integration.ts",
+    "test:ssh:cli": "RCU_TEST_SSH=1 npm run test:resume",
+    "test:ssh:window": "RCU_TEST_SSH=1 npm run test:combined",
     "test:combined": "RCU_TEST_CODEX=1 npm run test:window",
     "test:window": "npm run build && sh scripts/build-fixture.sh && node --test test/window.integration.ts",
+    "pack:handoff": "sh scripts/package.sh",
     "schema": "node scripts/openapi.ts",
     "check": "npm run build && npm run typecheck && node scripts/openapi.ts --check && npm test"
   },

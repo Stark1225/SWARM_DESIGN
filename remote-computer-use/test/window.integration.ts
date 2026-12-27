@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { writeFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { connectCodex } from './codex-client.ts';
+import { sshFixture } from './ssh.ts';
 import { setup, binding } from './support.ts';
 
 // Opt in only. This app is owned by the test, never attached to an existing user window.
@@ -54,10 +55,21 @@ test(
       maxActions: 4,
       approve: async () => true,
     });
-    const codex = process.env.RCU_TEST_CODEX === '1' ? await connectCodex(t, host) : undefined;
-    const invoke =
-      codex?.invoke ?? (async (op: string, args: object) => (await host.request(op, args)).body);
     const expectedTarget = [target.bundleId, target.pid, target.windowId].join(':');
+    const ssh = process.env.RCU_TEST_SSH === '1' ? await sshFixture(t, host) : undefined;
+    const link = ssh ? await ssh.open() : host;
+    if (ssh) {
+      const check = await ssh.run('preflight', [], {
+        RCU_TARGET: expectedTarget,
+        RCU_INPUT_POLICY: 'confirm_each',
+      });
+      assert.equal(check.code, 0, check.err);
+      assert.equal(check.data.status, 'ready');
+      t.diagnostic('OpenSSH preflight verified the exact window and input policy.');
+    }
+    const codex = process.env.RCU_TEST_CODEX === '1' ? await connectCodex(t, link) : undefined;
+    const invoke =
+      codex?.invoke ?? (async (op: string, args: object) => (await link.request(op, args)).body);
     const info = await invoke('identify', {});
     assert.equal(info.env_id, binding.env_id);
     assert.equal(info.target, expectedTarget);
@@ -145,15 +157,16 @@ test(
     await writeFile(done, '');
     const audit = await readEvent();
     assert.equal(audit.final_count, 1);
-    await mkdir('.local/window-test', { recursive: true, mode: 0o700 });
+    const evidenceDir = ssh ? '.local/ssh-test/window' : '.local/window-test';
+    await mkdir(evidenceDir, { recursive: true, mode: 0o700 });
     for (const [name, png] of images) {
-      await writeFile('.local/window-test/' + name + '.png', png, { mode: 0o600 });
+      await writeFile(join(evidenceDir, name + '.png'), png, { mode: 0o600 });
     }
     await writeFile(
-      '.local/window-test/evidence.json',
+      join(evidenceDir, 'evidence.json'),
       JSON.stringify(
         {
-          via: codex ? 'Codex App Server + MCP' : 'HTTP JSON',
+          via: (codex ? 'Codex App Server + MCP' : 'HTTP JSON') + (ssh ? ' + OpenSSH' : ''),
           backend: 'macos',
           env_id: info.env_id,
           run_id: binding.run_id,
