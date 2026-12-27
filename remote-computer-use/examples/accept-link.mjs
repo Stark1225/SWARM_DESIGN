@@ -71,8 +71,18 @@ export async function connect(alias, port, pair, signal) {
       ? error
       : new CheckError(signal.aborted ? 'cancelled' : 'ssh_failed');
   }
+  return createLink({
+    pair,
+    port,
+    signal,
+    close,
+    alive: () => !ended && ssh.exitCode === null && ssh.signalCode === null,
+  });
+}
+
+export function createLink({ pair, port, signal, close, alive }) {
   async function post(path, body, options = {}) {
-    check(!ended && ssh.exitCode === null && ssh.signalCode === null, 'connection_lost');
+    check(alive(), 'connection_lost');
     const timeout = AbortSignal.timeout(options.cleanup ? 1800 : 15000);
     const req = request({
       method: 'POST',

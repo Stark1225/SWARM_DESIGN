@@ -3,12 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { check, CheckError, connect } from './accept-link.mjs';
 
-const abort = new AbortController();
-const stop = () => abort.abort();
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const sample = (value) => typeof value === 'string' && /^[A-F0-9]{8}$/.test(value);
 const dir = '.local/acceptance';
@@ -121,7 +118,7 @@ function sameBinding(data, binding) {
   );
 }
 
-async function run({ alias, port, pair }) {
+export async function runAcceptance({ pair, signal, dir, openLink }) {
   const report = dir + '/' + pair.session + '.' + randomUUID() + '.caller.json';
   const result = {
     format: 'rcu-acceptance-v1',
@@ -140,7 +137,7 @@ async function run({ alias, port, pair }) {
   async function open() {
     trusted = false;
     check(Date.now() < pair.expires_at, 'pair_expired');
-    link = await connect(alias, port, pair, abort.signal);
+    link = await openLink();
   }
   async function reconnect() {
     await link.close();
@@ -229,10 +226,7 @@ async function run({ alias, port, pair }) {
       stage = 'receipt';
       proof = await link.tool('receipt', key);
     } catch (error) {
-      if (
-        abort.signal.aborted ||
-        (error instanceof CheckError && error.message !== 'connection_lost')
-      )
+      if (signal.aborted || (error instanceof CheckError && error.message !== 'connection_lost'))
         throw error;
       stage = 'reconcile';
       await reconnect();
@@ -243,7 +237,7 @@ async function run({ alias, port, pair }) {
           throw err;
         });
         if (proof.status !== 'processing') break;
-        await delay(150, undefined, { signal: abort.signal });
+        await delay(150, undefined, { signal });
       }
       check(proof?.status === 'applied', 'outcome_unknown');
       result.recoveries++;
@@ -289,7 +283,7 @@ async function run({ alias, port, pair }) {
   } catch (error) {
     result.stage = stage;
     result.error = error instanceof CheckError ? error.message : 'connection_lost';
-    if (abort.signal.aborted) {
+    if (signal.aborted) {
       result.status = 'cancelled';
       result.error = 'cancelled';
     }
@@ -298,21 +292,36 @@ async function run({ alias, port, pair }) {
     await link?.close();
   }
   await writeFile(report, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-  console.log(
-    JSON.stringify({
-      status: result.status,
-      passed: result.rounds.length,
-      report,
-      stage: result.stage,
-      error: result.error,
-    }),
-  );
-  if (result.status !== 'passed') process.exitCode = 1;
+  return {
+    status: result.status,
+    passed: result.rounds.length,
+    report,
+    stage: result.stage,
+    error: result.error,
+  };
 }
 
-configuration()
-  .then((config) => config && run(config))
-  .catch((error) => {
+if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {
+  const abort = new AbortController();
+  const stop = () => abort.abort();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+
+  try {
+    const config = await configuration();
+    if (config) {
+      const { alias, port, pair } = config;
+      const result = await runAcceptance({
+        pair,
+        signal: abort.signal,
+        dir,
+        openLink: () => connect(alias, port, pair, abort.signal),
+      });
+      console.log(JSON.stringify(result));
+      if (result.status !== 'passed') process.exitCode = 1;
+    }
+  } catch (error) {
     console.error(error instanceof CheckError ? error.message : 'acceptance_client_failed');
     process.exitCode = 1;
-  });
+  }
+}

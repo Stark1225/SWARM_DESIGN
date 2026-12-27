@@ -1,5 +1,14 @@
 # 版本记录
 
+## [v0.5.0](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.5.0) · 2026-12-27
+
+本版提供 [Windows x64 便携 CLI](remote-computer-use/WINDOWS.md)。已有桌面版的电脑可独立启动中文命令行、运行离线自检和连接 Mac。
+
+- `npm run pack:windows` 按来源与固定摘要校验 Codex CLI 0.180.0 和 Node.js 24.24.0，生成 ZIP 和 SHA-256 摘要。便携 CLI 使用独立工作目录和登录配置，保留桌面版设置，不改全局 PATH。
+- Mac 可通过 `Pair-Windows.command` 发放限时配对文件。Windows 经系统 OpenSSH 核对主机公钥，在三轮自动验收和对话演示之间选择其一。两种流程都限制在隔离计数器内。未开启系统远程登录，也未打包账户凭据。
+- 35 项基础测试及 14 项集成测试在本机通过。覆盖文件完整性、配置与配对隔离、错误主机拒绝、SSH 重连、七个 MCP 工具、两轮离线对话与独立 macOS 测试窗口。已核对 Windows 程序架构、发布源摘要及压缩包内容。
+- 本版未调用在线模型。Windows 原生启动、浏览器登录、目标 SSH 客户端及跨物理机网络仍待验证。源仓库存放打包脚本及测试，生成的二进制包仅在本机交付。
+
 ## [v0.4.0](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.4.0) · 2026-12-27
 
 本版提供[自动验收包](remote-computer-use/ACCEPTANCE.md)。调用方按说明完成 SSH 配置并接收临时配对文件后，一条命令即可验收。

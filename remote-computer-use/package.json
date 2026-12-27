@@ -1,6 +1,6 @@
 {
   "name": "swarm-remote-computer-use",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,7 @@
     "doctor": "npm run build && .build/rcu-driver doctor",
     "windows": ".build/rcu-driver windows",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts test/*.test.mjs",
     "counter": "node --env-file-if-exists=.local/host.env examples/two-turn.mjs",
     "smoke": "node --env-file-if-exists=.local/host.env examples/smoke.mjs",
     "test:resume": "npm run build && RCU_DIALOGUE=scripted node --test test/cli-resume.integration.ts",
@@ -29,7 +29,10 @@
     "test:window": "npm run build && sh scripts/build-fixture.sh && node --test test/window.integration.ts",
     "pack:handoff": "sh scripts/package.sh",
     "schema": "node scripts/openapi.ts",
-    "check": "npm run build && npm run typecheck && node scripts/openapi.ts --check && npm test"
+    "check": "npm run build && npm run typecheck && node scripts/openapi.ts --check && npm test",
+    "pair:windows": "npm run build && node scripts/windows-host.mjs",
+    "test:windows": "npm run build && node --test test/windows.integration.mjs",
+    "pack:windows": "python3 scripts/package-windows.py"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

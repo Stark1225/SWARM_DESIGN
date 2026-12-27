@@ -8,21 +8,26 @@ import { createInterface } from 'node:readline';
 import type { TestContext } from 'node:test';
 
 // Ephemeral App Server, isolated settings, no user credentials or model calls.
-export async function connectCodex(t: TestContext, { url, token }: { url: string; token: string }) {
+export async function connectCodex(
+  t: TestContext,
+  { url, token }: { url: string; token: string },
+  configArgs?: string[],
+) {
   const home = await mkdtemp(join(tmpdir(), 'swarm-codex-'));
-  await writeFile(
-    join(home, 'config.toml'),
-    [
-      'sandbox_mode = "read-only"',
-      '[mcp_servers.swarm_rcu]',
-      'url = "' + url + '/mcp"',
-      'bearer_token_env_var = "RCU_TOKEN"',
-      'required = true',
-      'startup_timeout_sec = 8',
-    ].join('\n'),
-    { mode: 0o600 },
-  );
-  const cli = spawn('codex', ['app-server'], {
+  if (!configArgs)
+    await writeFile(
+      join(home, 'config.toml'),
+      [
+        'sandbox_mode = "read-only"',
+        '[mcp_servers.swarm_rcu]',
+        'url = "' + url + '/mcp"',
+        'bearer_token_env_var = "RCU_TOKEN"',
+        'required = true',
+        'startup_timeout_sec = 8',
+      ].join('\n'),
+      { mode: 0o600 },
+    );
+  const cli = spawn('codex', ['app-server', ...(configArgs ?? [])], {
     cwd: home,
     env: {
       HOME: home,
