@@ -1,0 +1,96 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { once } from 'node:events';
+import { handleMcp } from './mcp.ts';
+import { Fault } from './errors.ts';
+import { Computer, inputs, type ComputerOptions, type Operation } from './computer.ts';
+
+export interface HostOptions extends ComputerOptions {
+  port: number;
+  token: string;
+}
+
+function send(res: ServerResponse, status: number, value: unknown) {
+  if (res.destroyed || res.writableEnded || res.headersSent) return;
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(value));
+}
+
+function authenticated(req: IncomingMessage, token: string) {
+  const expected = Buffer.from('Bearer ' + token);
+  const provided = Buffer.from(req.headers.authorization ?? '');
+  return expected.length === provided.length && timingSafeEqual(expected, provided);
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  if (req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
+    throw new Fault('json_required', 415);
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 32768) throw new Fault('body_too_large', 413);
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+    throw new Fault('invalid_json', 400);
+  }
+}
+
+export async function listen(options: HostOptions) {
+  if (!/^[a-zA-Z0-9_-]{32,128}$/.test(options.token)) throw Error('Invalid computer credential');
+  const computer = new Computer(options);
+  let closing = false;
+  const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (
+      req.headers.origin !== undefined ||
+      !/^(127\.0\.0\.1|localhost)(:\d{1,5})?$/.test(req.headers.host ?? '')
+    ) {
+      return send(res, 403, { error: 'invalid_origin' });
+    }
+    if (!authenticated(req, options.token)) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      return send(res, 401, { error: 'unauthorized' });
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'method_not_allowed' });
+    const caller = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) caller.abort();
+    });
+    try {
+      if (req.url === '/mcp') {
+        const body = await readJson(req);
+        if (closing || caller.signal.aborted) return res.destroy();
+        return await handleMcp(computer, req, res, body, caller.signal);
+      }
+      const op = req.url?.match(/^\/v1\/([a-z]+)$/)?.[1];
+      if (!op || !Object.hasOwn(inputs, op)) throw new Fault('not_found', 404);
+      const params = await readJson(req);
+      if (closing || caller.signal.aborted) return res.destroy();
+      send(res, 200, await computer.call(op as Operation, params, caller.signal));
+    } catch (e) {
+      if (e instanceof Fault) return send(res, e.status, { error: e.message });
+      send(res, 500, { error: 'internal_error' });
+    }
+  });
+  server.listen(options.port, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('No TCP address');
+  return {
+    url: 'http://127.0.0.1:' + address.port,
+    revoke: () => computer.revoke(),
+    close: () =>
+      new Promise<void>((resolve) => {
+        closing = true;
+        computer.revoke();
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}

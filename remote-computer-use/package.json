@@ -1,0 +1,33 @@
+{
+  "name": "swarm-remote-computer-use",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "setup": "npm run build && node scripts/setup.ts",
+    "build": "sh scripts/build-native.sh",
+    "start": "node --env-file-if-exists=.local/host.env src/main.ts",
+    "doctor": "npm run build && .build/rcu-driver doctor",
+    "windows": ".build/rcu-driver windows",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "smoke": "node --env-file-if-exists=.local/host.env examples/smoke.mjs",
+    "test:codex": "npm run build && node --test test/codex.integration.ts",
+    "test:combined": "RCU_TEST_CODEX=1 npm run test:window",
+    "test:window": "npm run build && sh scripts/build-fixture.sh && node --test test/window.integration.ts",
+    "schema": "node scripts/openapi.ts",
+    "check": "npm run build && npm run typecheck && node scripts/openapi.ts --check && npm test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "ajv": "8.21.0",
+    "typescript": "5.9.3"
+  }
+}

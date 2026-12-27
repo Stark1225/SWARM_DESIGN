@@ -1,0 +1,7 @@
+# Merge ONLY this block into the caller's Codex configuration.
+# Use the loopback port on the caller (local listener or SSH tunnel).
+[mcp_servers.swarm_rcu]
+url = "http://127.0.0.1:7821/mcp"
+bearer_token_env_var = "RCU_TOKEN"
+startup_timeout_sec = 10
+tool_timeout_sec = 50
