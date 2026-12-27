@@ -16,6 +16,14 @@ const errors = {
   cli: '未能正常启动 Codex CLI。请先运行 3-Check.cmd 并查看上方的系统提示。',
   ssh_missing: '请在 Windows 的“设置 → 可选功能”中添加 OpenSSH 客户端。仅用 CLI 时无需安装。',
   ssh_failed: 'SSH 未能建立。请确认网络、Mac 远程登录与授权账户。',
+  ssh_timeout: '等待 SSH 建立转发超时。请核对系统登录提示和 Mac 配对剩余时间。',
+  listener_check_failed: '无法核对本机 SSH 进程。请检查系统 netstat.exe 是否可用。',
+  listener_owner_mismatch: '本地端口不属于本次 SSH 进程，已停止且未发送凭据。',
+  forward_unavailable:
+    'SSH 通道未到达 Mac 验收服务。请保持 Mac 配对窗口打开，核对其剩余时间与 SSH 转发权限。',
+  unexpected_service: '转发目标没有返回预期的服务响应。已停止且未发送凭据。',
+  connection_lost:
+    '通道中断。请检查 Mac 配对窗口是否仍在运行。如果刚才已有操作，请在 Mac 上核对结果。',
   ssh_network: '无法连接。请检查两台电脑是否在同一受信任内网，Mac 是否开启了远程登录。',
   ssh_authentication: 'Mac 拒绝了登录。请核实账户、SSH 密钥或系统密码。',
   ssh_host_key: 'Mac 的 SSH 主机密钥不匹配。已停止，请回到 Mac 重新核实。',
@@ -105,8 +113,17 @@ async function remote(options, ssh) {
   const deadline = setTimeout(stop, Math.max(0, pair.expires_at - Date.now()));
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  const openLink = () =>
-    openMac(pair, { file: ssh, env: options.env, data: options.data }, abort.signal);
+  let connections = 0;
+  const openLink = async () => {
+    console.log('\n正在建立第 ' + ++connections + ' 次 SSH 连接。请留意系统登录提示。');
+    const link = await openMac(
+      pair,
+      { file: ssh, env: options.env, data: options.data },
+      abort.signal,
+    );
+    console.log('已通过 SSH 连接到 Mac 服务。');
+    return link;
+  };
   try {
     if (!chat) {
       const result = await runAcceptance({
@@ -114,10 +131,16 @@ async function remote(options, ssh) {
         signal: abort.signal,
         dir: options.data,
         openLink,
+        onRound: (n) => console.log(`第 ${n}/3 轮通过，计数 0 → 1，已核对回执。`),
       });
       console.log('完成 ' + result.passed + '/3 轮。仅将此报告交给 Mac 机主核对。');
       console.log(resolve(result.report));
-      if (result.status !== 'passed') throw Error(result.error ?? 'accept_failed');
+      if (result.status !== 'passed') {
+        console.error('故障位置  ' + result.stage + ' / ' + result.error);
+        throw Error(
+          Date.now() >= pair.expires_at ? 'pair_expired' : (result.error ?? 'accept_failed'),
+        );
+      }
       console.log('三轮全部通过。');
       return;
     }

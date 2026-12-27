@@ -118,7 +118,7 @@ function sameBinding(data, binding) {
   );
 }
 
-export async function runAcceptance({ pair, signal, dir, openLink }) {
+export async function runAcceptance({ pair, signal, dir, openLink, onRound }) {
   const report = dir + '/' + pair.session + '.' + randomUUID() + '.caller.json';
   const result = {
     format: 'rcu-acceptance-v1',
@@ -270,6 +270,7 @@ export async function runAcceptance({ pair, signal, dir, openLink }) {
     check((await link.tool('release', lease)).status === 'released', 'release_failed');
     lease = undefined;
     result.rounds.push({ challenge, initial: 0, final: 1, receipt });
+    onRound?.(result.rounds.length);
   }
   try {
     await open();

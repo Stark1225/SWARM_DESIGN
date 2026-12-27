@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { temporaryHost } from './accept-support.ts';
 import { sshFixture } from './ssh.ts';
 import { runAcceptance } from '../examples/accept.mjs';
@@ -132,5 +132,76 @@ test(
     } finally {
       await link.close();
     }
+  },
+);
+
+test(
+  'an authenticated OpenSSH listener works even if its private debug file cannot be read',
+  { timeout: 20000 },
+  async (t) => {
+    const host = await temporaryHost(t);
+    const { caller, ssh, options } = await setup(t, host);
+    // Preserve the SSH process ID and all forwarding arguments. Only remove
+    // access to the diagnostic stream, as can happen while the log is open.
+    const shim = join(caller.dir, 'ssh-no-trace');
+    await writeFile(
+      shim,
+      [
+        '#!/usr/bin/python3',
+        'import sys, os',
+        'args = sys.argv[1:]',
+        'if "-E" in args: args[args.index("-E") + 1] = os.devnull',
+        'os.execv("/usr/bin/ssh", ["ssh"] + args)',
+        '',
+      ].join('\n'),
+      { mode: 0o700 },
+    );
+    const pair = { ...host.pair, ssh, mode: 'accept', expires_at: Date.now() + 6500 };
+    const signal = AbortSignal.timeout(10000);
+    const rounds = [];
+    const result = await runAcceptance({
+      pair,
+      signal,
+      dir: caller.dir,
+      onRound: (n) => rounds.push(n),
+      openLink: () => openMac(pair, { ...options, file: shim }, signal),
+    });
+    assert.equal(
+      result.passed,
+      3,
+      JSON.stringify({
+        status: result.status,
+        passed: result.passed,
+        stage: result.stage,
+        error: result.error,
+      }),
+    );
+    assert.deepEqual(rounds, [1, 2, 3]);
+    assert.equal((await host.finished()).report.status, 'passed');
+    const report = await readFile(result.report, 'utf8');
+    assert.equal(JSON.parse(report).reconnects, 3);
+    assert(!report.includes(pair.token));
+  },
+);
+
+test(
+  'a forwarding denial is distinguished from a failed SSH login before a lease is requested',
+  { timeout: 16000 },
+  async (t) => {
+    const host = await temporaryHost(t);
+    const { caller, ssh, options } = await setup(t, host);
+    const pair = { ...host.pair, ssh, mode: 'accept', port: host.pair.port === 7821 ? 7822 : 7821 };
+    const signal = AbortSignal.timeout(8000);
+    const result = await runAcceptance({
+      pair,
+      signal,
+      dir: caller.dir,
+      openLink: () => openMac(pair, options, signal),
+    });
+    assert.equal(result.stage, 'connect');
+    assert.equal(result.error, 'forward_unavailable');
+    assert.equal(result.passed, 0);
+    assert(!(await readFile(result.report, 'utf8')).includes(pair.token));
+    assert(!(await readdir(caller.dir)).some((f) => f.startsWith('link-')));
   },
 );

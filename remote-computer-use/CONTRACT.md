@@ -19,7 +19,7 @@
 
 ## 专用验收服务
 
-v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.0/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.1/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
 
 每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
 

@@ -126,3 +126,15 @@ test(
     assert.equal(report.rounds[0].receipt, applied.application_receipt);
   },
 );
+
+test(
+  'terminal hangup revokes the Mac pair and leaves only a cancelled report',
+  { timeout: 6000 },
+  async (t) => {
+    const { child, finished } = await temporaryHost(t);
+    child.kill('SIGHUP');
+    const { report } = await finished();
+    assert.equal(report.status, 'cancelled');
+    assert.deepEqual(report.rounds, []);
+  },
+);

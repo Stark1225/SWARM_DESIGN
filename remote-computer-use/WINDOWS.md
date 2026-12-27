@@ -1,6 +1,12 @@
 # Windows x64 便携对话端
 
-适用于 Intel 或 AMD 处理器的 Windows 10/11。电脑上已有 Codex 桌面版时可以保留。下载或接收机主提供的 `SWARM_DESIGN-Codex-CLI-Windows-x64-v0.5.0.zip`，在自己的本地用户目录“全部解压”。预留约 1 GB。Windows 端无需预装 Node.js、npm 或 WSL。
+适用于 Intel 或 AMD 处理器的 Windows 10/11。电脑上已有 Codex 桌面版时可以保留。下载或接收机主提供的 `SWARM_DESIGN-Codex-CLI-Windows-x64-v0.5.1.zip`，在自己的本地用户目录“全部解压”。预留约 1 GB。Windows 端无需预装 Node.js、npm 或 WSL。
+
+## 从 v0.5.0 更新
+
+1. 关闭旧的 `2-Mac.cmd` 窗口。将 `SWARM_DESIGN-Windows-Fix-v0.5.0-to-v0.5.1.zip` 直接“全部解压”到原来的 `SWARM-CLI` 文件夹，即能同时看到 `2-Mac.cmd` 和 `runtime` 的目录。替换同名文件。补丁只包含 5 个文件，不能单独启动。
+2. 双击原目录的 `3-Check.cmd`，应显示 `v0.5.1` 且文件完整性通过。若仍显示旧版，检查是否解压到了子目录。也可将新版完整包解压到新的空目录，登录配置会保留。
+3. Mac 端重新配对，保持窗口打开。用原目录里的 `2-Mac.cmd` 读取新文件，按提示操作。看到 `3/3` 后再比对报告。
 
 ## 先在 Windows 试用
 
@@ -32,16 +38,30 @@
 
 每次租约三分钟，最多一次输入。对话模式由模型编排，实际工具调用需用户核实。两种配对都只能到达本次启动的计数器。访问真实窗口需机主另行按[常规接入指南](CONNECT.md)指定目标和确认策略。
 
+## 连接失败时
+
+v0.5.0 依赖 SSH 调试日志中的两行文字判断连接是否就绪。若登录已成功而日志不可读或格式不匹配，客户端可能等待约 90 秒后显示 `0/3` 和 `connect / ssh_failed`。v0.5.1 改为先发送不含凭据的回环请求，检查电脑端发出的身份验证挑战，再通过 Windows 自带的 [netstat](https://learn.microsoft.com/windows-server/administration/windows-commands/netstat) 核对监听端口和本次 SSH 进程。两项均通过后才发送配对令牌。
+
+| Windows 窗口中的错误 | 下一步 |
+| --- | --- |
+| `ssh_authentication` | 在 Mac 检查“远程登录”选择的账户。只在系统 SSH 提示下验证 |
+| `ssh_timeout` | 确认 Windows 登录提示是否已完成，检查本次配对有效期 |
+| `forward_unavailable` | 核实 Mac 配对窗口是否仍在运行、转发是否获准，再重新生成配对文件 |
+| `listener_check_failed` 或 `listener_owner_mismatch` | 检查 Windows 的系统 netstat.exe 和 OpenSSH 客户端，保留主机密钥和端口归属检查 |
+| `pair_expired` 或 `unauthorized` | 使用新配对文件和本次校验码，核对两端时间 |
+
+若仍失败，只需提供“故障位置”一行，例如 `connect / forward_unavailable`。避免上传配对文件、凭据和完整 SSH 日志。
+
 ## 排查与清理
 
-- 解压后请保留整个目录。若安全软件提示风险，先核对压缩包来源和 SHA-256，保留安全防护。可在 PowerShell 运行 `Get-FileHash .\SWARM_DESIGN-Codex-CLI-Windows-x64-v0.5.0.zip -Algorithm SHA256`，与机主通过可信渠道提供的摘要比对。
+- 解压后请保留整个目录。若安全软件提示风险，先核对压缩包来源和 SHA-256，保留安全防护。可在 PowerShell 运行 `Get-FileHash .\SWARM_DESIGN-Codex-CLI-Windows-x64-v0.5.1.zip -Algorithm SHA256`，与机主通过可信渠道提供的摘要比对。
 - 系统 OpenSSH 使用端口 22，Mac 端电脑服务只监听 `127.0.0.1:7821`。主机公钥不匹配时应停止核实。校验码用于匹配 Mac 屏幕与收到的文件，不能替代 SSH 登录或加密传输。
 - 请用 Windows 配对入口生成新文件。旧 POSIX 验收包的凭据、日常服务令牌与 Windows 配对文件互不替代。不要自行编辑配对文件。
 - 要清理便携版，可先在便携命令窗口执行 `codex logout`，备份自己的工作文件，再删除解压目录和当前用户的 `%LOCALAPPDATA%\SWARM_DESIGN`。不需要删除桌面版资料。
 
 ## 由源码构建
 
-在干净的 Git 检出中进入 `remote-computer-use/`，运行 `npm run pack:windows`。打包机需 Python 3.9+、Git、curl 和 Node.js 24+。脚本从当前提交的明确清单导出启动器，校验官方 [Codex CLI 0.180.0 平台包](https://registry.npmjs.org/@openai/codex/0.180.0-win32-x64)和 [Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)，保留原生程序、配套文件与许可。生成的 ZIP 与校验摘要在 `dist/`。源仓库不提交下载缓存、二进制包或私人文件。
+在干净的 Git 检出中进入 `remote-computer-use/`，运行 `npm run pack:windows`。打包机需 Python 3.9+、Git、curl 和 Node.js 24+。脚本从当前提交的明确清单导出启动器，校验官方 [Codex CLI 0.180.0 平台包](https://registry.npmjs.org/@openai/codex/0.180.0-win32-x64)和 [Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)，保留原生程序、配套文件与许可。生成的 ZIP、从 v0.5.0 更新的小补丁与校验摘要在 `dist/`。打包脚本核对旧版保留文件的名称和摘要，防止补丁遗漏改动。源仓库不提交下载缓存、二进制包或私人文件。
 
 构建输入缓存于 `.local/windows-cache/`。已有缓存时可用 `npm run pack:windows -- --offline`。开发中可加 `--preview` 在 `dist/.preview/` 检查工作区草稿，正式交付只用已提交的版本。
 

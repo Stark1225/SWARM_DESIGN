@@ -85,6 +85,33 @@ def check_program(header, name):
         raise SystemExit('Not a Windows x64 PE file: ' + name)
 
 
+def build_patch(archive, files, out, version, mtime):
+    # The v0.5.0 installation supplies all remaining programs, scripts and licenses.
+    # Refuse a patch unless their complete name + digest set matches that distribution.
+    changed = ['0-README.txt', 'bundle.json', 'windows/start.mjs',
+               'windows/connection.mjs', 'examples/accept.mjs']
+    retained = {k: v for k, v in files.items() if k not in changed}
+    digest_list = hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
+    if digest_list != '0e70a6e767977e7564eb81c6ea1ef6d35833e358ff58df2b0ecfe37d8266df86':
+        raise SystemExit('The patch would leave files inconsistent with v0.5.0')
+    patch = archive.parent / f'SWARM_DESIGN-Windows-Fix-v0.5.0-to-{version}.zip'
+    with zipfile.ZipFile(archive) as source, zipfile.ZipFile(patch, 'w') as delta:
+        for name in changed:
+            info = zipfile.ZipInfo(name, mtime)
+            info.create_system = 0
+            info.external_attr = 0x20
+            info.compress_type = zipfile.ZIP_DEFLATED
+            delta.writestr(info, source.read('SWARM-CLI/' + name))
+    with zipfile.ZipFile(patch) as check:
+        if check.testzip() or any(hashlib.sha256(check.read(k)).hexdigest() != files[k]
+                                  for k in changed):
+            raise SystemExit('Patch verification failed')
+    line = digest(patch) + '  ' + patch.name + '\n'
+    patch.replace(out / patch.name)
+    (out / patch.with_suffix('.sha256').name).write_text(line, encoding='ascii')
+    print(line, end='')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--preview', action='store_true', help='test local files outside the release directory')
@@ -173,6 +200,8 @@ def main():
             layout = json.loads(check.read('SWARM-CLI/runtime/codex/codex-package.json'))
             if layout['target'] != TARGET or layout['version'] != CODEX or layout['entrypoint'] != 'bin/codex.exe':
                 raise SystemExit('Unexpected platform or version')
+        if version == 'v0.5.1':
+            build_patch(build, files, out, version, mtime)
         line = digest(build) + '  ' + filename + '\n'
         build.replace(archive)
         archive.with_suffix('.sha256').write_text(line, encoding='ascii')

@@ -1,4 +1,6 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { request } from 'node:http';
+import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -24,8 +26,71 @@ function problem(text) {
   return 'ssh_failed';
 }
 
-// The only local child is OpenSSH. No login shell, personal ssh_config, shell command,
-// environment-supplied tunnel, or command from the pairing file is involved.
+const exec = promisify(execFile);
+
+// netstat translates its state column on some systems. Local address, zero
+// foreign endpoint and owning PID identify the exact IPv4 listening socket.
+export function hasWindowsListener(table, pid, port) {
+  return table.split(/\r?\n/).some((line) => {
+    const fields = line.trim().split(/\s+/);
+    return (
+      fields.length >= 5 &&
+      fields[0] === 'TCP' &&
+      fields[1] === '127.0.0.1:' + port &&
+      fields[2] === '0.0.0.0:0' &&
+      fields.at(-1) === String(pid)
+    );
+  });
+}
+
+async function ownsListener(pid, port, signal) {
+  const opts = { timeout: 4000, windowsHide: true, signal, maxBuffer: 8 * 1024 * 1024 };
+  try {
+    if (process.platform === 'win32') {
+      const tool = join(process.env.SystemRoot, 'System32', 'netstat.exe');
+      const { stdout } = await exec(tool, ['-a', '-n', '-o', '-p', 'TCP'], opts);
+      return hasWindowsListener(stdout, pid, port);
+    }
+    // The integration harness uses native OpenSSH on macOS.
+    const { stdout } = await exec(
+      '/usr/sbin/lsof',
+      ['-nP', '-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-Fpn'],
+      opts,
+    );
+    const fields = stdout.split('\n');
+    return fields.includes('p' + pid) && fields.includes('n127.0.0.1:' + port);
+  } catch {
+    throw new CheckError(signal.aborted ? 'cancelled' : 'listener_check_failed');
+  }
+}
+
+// The computer service must challenge an anonymous client. No credential,
+// session ID or user data travels on this request. Never follow redirects.
+function probe(port, signal) {
+  return new Promise((resolve) => {
+    const req = request(
+      {
+        method: 'POST',
+        hostname: '127.0.0.1',
+        port,
+        path: '/v1/identify',
+        agent: false,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+      },
+      (res) => {
+        const ok = res.statusCode === 401 && res.headers['www-authenticate'] === 'Bearer';
+        res.resume();
+        resolve(ok ? 'ready' : 'unexpected_service');
+      },
+    );
+    req.on('error', (err) =>
+      resolve(err.code === 'ECONNREFUSED' ? 'pending' : 'forward_unavailable'),
+    );
+    req.end();
+  });
+}
+
+// No login shell, personal ssh_config or command from the pairing file.
 export async function openMac(pair, options, signal) {
   check(!signal.aborted, 'cancelled');
   check(Date.now() < pair.expires_at, 'pair_expired');
@@ -62,7 +127,6 @@ export async function openMac(pair, options, signal) {
       '-T',
       '-a',
       '-x',
-      '-v',
       '-E',
       'connection.log',
       '-o',
@@ -106,8 +170,7 @@ export async function openMac(pair, options, signal) {
       '127.0.0.1:' + port + ':127.0.0.1:' + pair.port,
       ssh.host,
     ];
-    // Let the OS client own all terminal prompts. Its private local log signals
-    // successful authentication and bind *before* any bearer token can be sent.
+    // The OS client owns terminal prompts. Its error log is only read after exit.
     child = spawn(options.file, args, { cwd, env: options.env, stdio: 'inherit', shell: false });
     exit = new Promise((resolve) => {
       child.once('error', () => {
@@ -122,14 +185,24 @@ export async function openMac(pair, options, signal) {
     const deadline = Math.min(pair.expires_at, Date.now() + 90000);
     while (true) {
       check(!signal.aborted, 'cancelled');
-      const log = await readFile(trace, 'utf8').catch(() => '');
-      check(alive() && Date.now() < deadline, problem(log));
-      if (
-        /^debug1: Entering interactive session\./m.test(log) &&
-        log.includes('Local forwarding listening on 127.0.0.1 port ' + port + '.')
-      )
-        break;
-      await delay(100);
+      if (!alive()) {
+        const log = await readFile(trace, 'utf8').catch(() => '');
+        throw new CheckError(problem(log));
+      }
+      check(Date.now() < pair.expires_at, 'pair_expired');
+      check(Date.now() < deadline, 'ssh_timeout');
+      const status = await probe(port, signal);
+      check(!signal.aborted, 'cancelled');
+      if (!alive()) continue;
+      if (status === 'pending') {
+        await delay(180);
+        continue;
+      }
+      check(status === 'ready', status);
+      check(await ownsListener(child.pid, port, signal), 'listener_owner_mismatch');
+      check(alive(), 'connection_lost');
+      check(!signal.aborted && Date.now() < pair.expires_at, 'pair_expired');
+      break;
     }
     return { ...createLink({ pair, port, signal, close, alive }), port, exit };
   } catch (error) {

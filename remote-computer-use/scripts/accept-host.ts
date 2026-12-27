@@ -70,6 +70,7 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
   const cancel = () => end.resolve('cancelled');
   process.on('SIGINT', cancel);
   process.on('SIGTERM', cancel);
+  process.on('SIGHUP', cancel);
   options.signal?.addEventListener('abort', cancel, { once: true });
   if (options.signal?.aborted) cancel();
   const timer = setTimeout(() => end.resolve('expired'), expires_at - Date.now());
@@ -91,6 +92,7 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     clearTimeout(timer);
     process.off('SIGINT', cancel);
     process.off('SIGTERM', cancel);
+    process.off('SIGHUP', cancel);
     options.signal?.removeEventListener('abort', cancel);
     await host.close(status === 'passed' || status === 'cancelled');
     if (created)

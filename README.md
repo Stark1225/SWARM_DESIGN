@@ -6,7 +6,7 @@
 
 ## 当前进展
 
-[v0.5.0](CHANGELOG.md) 提供 Windows x64 的 Codex CLI 便携包。解压后双击 `1-Codex.cmd` 即可登录对话。需要连接 Mac 时，在机主一侧运行 `Pair-Windows.command`，在 Windows 运行 `2-Mac.cmd`。
+[v0.5.1](CHANGELOG.md) 提供 Windows x64 的 Codex CLI 便携包。解压后双击 `1-Codex.cmd` 即可登录对话。需要连接 Mac 时，在机主一侧运行 `Pair-Windows.command`，在 Windows 运行 `2-Mac.cmd`。旧版若在 SSH 登录后长时间等待并显示 `0/3`，请按[更新说明](remote-computer-use/WINDOWS.md)安装小补丁。
 
 [自动验收](remote-computer-use/ACCEPTANCE.md)仍可独立使用。机主启动一个限时、仅能点隔离计数器的服务。调用端通过 SSH 完成三轮 HTTP 观察和 MCP 接续，每轮重连后单击一次。机主可在本地核对双方报告。
 

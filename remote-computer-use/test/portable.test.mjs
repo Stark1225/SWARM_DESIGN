@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { hasWindowsListener } from '../windows/connection.mjs';
 import { verifyBundle } from '../windows/verify.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -143,4 +144,21 @@ test('a changed executable or untrusted path fails offline integrity checks', as
   delete files['runtime/codex/bin/codex.exe'];
   await write();
   await assert.rejects(verifyBundle(root), /incomplete_bundle/);
+});
+
+test('only an exact loopback TCP listener owned by this SSH PID is trusted on Windows', () => {
+  const rows = [
+    '  TCP    127.0.0.1:17821        0.0.0.0:0          LISTENING       8032',
+    '  TCP    127.0.0.1:17822        0.0.0.0:0          侦听             8032',
+    '  TCP    [::1]:17823            [::]:0             LISTENING       8032',
+    '  TCP    127.0.0.1:17824        127.0.0.1:17825    ESTABLISHED     8032',
+    '  TCP    0.0.0.0:17826          0.0.0.0:0          LISTENING       8032',
+    '  TCP    127.0.0.1:17827        0.0.0.0:0          LISTENING       18032',
+    '  UDP    127.0.0.1:17828        0.0.0.0:0          LISTENING       8032',
+  ].join('\r\n');
+  assert(hasWindowsListener(rows, 8032, 17821));
+  assert(hasWindowsListener(rows, 8032, 17822));
+  for (const port of [7821, 17823, 17824, 17825, 17826, 17827, 17828])
+    assert.equal(hasWindowsListener(rows, 8032, port), false);
+  assert.equal(hasWindowsListener(rows, 803, 17821), false);
 });

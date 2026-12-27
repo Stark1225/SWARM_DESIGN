@@ -70,14 +70,14 @@ async function main() {
       console.log(resolve(pair));
       console.log('\n在 Windows 双击 2-Mac.cmd，按提示输入本机校验码  ' + code);
       console.log('配对到期时间  ' + new Date(expires_at).toLocaleTimeString('zh-CN'));
-      console.log('请保持本窗口打开，按 Control+C 可提前停止。');
+      console.log('请保持本窗口打开，关闭窗口将结束配对。按 Control+C 可提前停止。');
       spawnSync('/usr/bin/open', ['-R', resolve(pair)], { stdio: 'ignore' });
     },
   );
   if (options.mode === 'chat') {
     console.log('对话配对已关闭。');
   } else if (result.status === 'passed') {
-    console.log('Mac 端已完成三轮。收到 Windows 端的 .caller.json 后可运行以下核对命令。');
+    console.log('Mac 端已完成 3/3 轮。收到 Windows 端的 .caller.json 后可运行以下核对命令。');
     console.log(result.verify);
   } else console.log('验收已结束  ' + result.status);
 }

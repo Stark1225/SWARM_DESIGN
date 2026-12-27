@@ -1,6 +1,9 @@
-SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版
+SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.5.1
 
-先在资源管理器里选择“全部解压”。建议放在当前用户的本地目录，如文档中的 SWARM-CLI。
+如果从 v0.5.0 更新，请将修复包直接解压到已有 2-Mac.cmd 和 runtime 的 SWARM-CLI 文件夹，替换同名文件。
+双击 3-Check.cmd，确认显示 v0.5.1。原账号及运行程序保留。
+
+完整包请在资源管理器里选择“全部解压”。建议放在当前用户的本地目录，如文档中的 SWARM-CLI。
 请从解压后的文件夹运行。包内已带 Codex CLI、Node.js 和中文启动器，无需安装 npm、Git 或 WSL。
 建议使用更新到最新补丁的 Windows 10 22H2 或 Windows 11。普通对话只需要网络和自己的 ChatGPT 账号。
 
@@ -28,7 +31,9 @@ SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版
      核对 Mac 地址、账户和模式，正确才输入 Y。校验码请直接看 Mac 屏幕。
   4. 如 OpenSSH 提示登录，只在系统 SSH 提示下完成验证。SSH 密钥已配置时可直接使用。
      自动验收会建立四次 SSH 连接，使用密码时可能会多次提示。输入密码时屏幕不显示字符。
-  5. 验收不调用模型。成功显示 3/3，仅将 .caller.json 报告交回机主核对。
+  5. SSH 连接后会显示每一轮的进度。如出现故障，只需记录“故障位置”一行。
+     如果显示 forward_unavailable，请检查 Mac 配对窗口与 SSH 端口转发许可。
+     验收不调用模型。成功显示 3/3，仅将 .caller.json 报告交回机主核对。
      对话模式用 1-Codex.cmd 登录的同一便携账号。可先说“请只观察计数器，告诉我数字和标识”。
      然后说“继续原会话，点一次加号并核对结果，然后释放”。两轮间请勿超过三分钟。
 
@@ -45,5 +50,5 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
 请不要转发 %LOCALAPPDATA%\SWARM_DESIGN 目录。只可分发最初的 ZIP。
 
 构建来源和版本见 bundle.json。随附软件的许可与声明见 licenses 和运行程序的 voice 目录。
-使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.0/remote-computer-use/WINDOWS.md
+使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.1/remote-computer-use/WINDOWS.md
 Codex CLI  https://learn.chatgpt.com/docs/cli
