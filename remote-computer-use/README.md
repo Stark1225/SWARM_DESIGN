@@ -8,7 +8,7 @@
 
 ## 跨机首次联调
 
-**Windows x64 调用端**　使用[便携 CLI 包](WINDOWS.md)。普通对话无需 Mac 配合。若需跨机，机主双击 [Pair-Windows.command](Pair-Windows.command) 按提示生成限时配对文件，Windows 端双击 `2-Mac.cmd`。以下命令适用于原有 POSIX 验收包。
+**Windows x64 调用端**　使用[便携 CLI 包](WINDOWS.md)。普通对话无需 Mac 配合。跨机对话时，在 Mac 双击 [2-Codex-Chat.command](2-Codex-Chat.command)，或在 [Pair-Windows.command](Pair-Windows.command) 第一屏选 `2`。若只有一个内网地址，会直接提示确认短用户名。保持窗口打开，将本次 `Codex-Chat-*.pair.json` 私下传给 Windows 调用端，双击 `2-Mac.cmd` 读取，确认显示“Codex 中文对话”。需要三轮自动验收时，选 `1` 并使用 `Auto-Check-*.pair.json`。以下命令适用于原有 POSIX 验收包。
 
 双方只验证接口时，优先使用[自动验收](ACCEPTANCE.md)。调用端初始化 SSH 别名后，机主在已安装依赖的 `remote-computer-use/` 运行 `npm run accept:host`。将终端标注的临时配对文件经私密渠道交给调用方。此模式只允许三轮预设任务，不加载日常服务的凭据，不读取桌面。不要与占用同一端口的普通服务同时启动。
 
@@ -67,7 +67,7 @@ npm run counter -- click
 
 同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机请使用[跨机接入指南](CONNECT.md)。调用方在已核实 SSH 主机身份并配置专用别名后，用 [tunnel.sh](examples/tunnel.sh) 建立回环转发，再用 [preflight.mjs](examples/preflight.mjs) 核对环境、目标与输入策略。预检不申请租约或截图，转发和电脑端服务分别前台运行。
 
-如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.5.1.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.5.1.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
+如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.5.2.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.5.2.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
 
 **普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 

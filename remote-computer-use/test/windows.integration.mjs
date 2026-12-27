@@ -70,8 +70,17 @@ test(
       port: 22,
       key: 'AAAAC3NzaC1lZDI1NTE5AAAAI' + 'A'.repeat(43),
     };
+    const steps = [];
     const host = runHost(
-      { dir: root, port: 0, ttl: 25, mode: 'chat', ssh, signal: stop.signal },
+      {
+        dir: root,
+        port: 0,
+        ttl: 25,
+        mode: 'chat',
+        ssh,
+        signal: stop.signal,
+        onChatStep: (name, count) => steps.push([name, count]),
+      },
       ready.resolve,
     );
     const event = await Promise.race([
@@ -83,6 +92,7 @@ test(
     const raw = await readFile(event.pair, 'utf8');
     const pair = await readPair(event.pair, pairCode(raw));
     assert.equal(pair.mode, 'chat');
+    assert.match(event.pair, /Codex-Chat-[a-f0-9-]+\.pair\.json$/);
     assert.equal(pair.format, 'swarm-windows-v1');
     assert(!JSON.stringify(event).includes(pair.token));
     const f = await setup(t, { url: 'http://127.0.0.1:' + pair.port, token: pair.token });
@@ -125,6 +135,25 @@ test(
       assert.equal(after.demo.count, 1);
       assert.equal(after.demo.receipt, proof.application_receipt);
       assert.equal((await client.invoke('release', { lease_id })).status, 'released');
+      assert.deepEqual(
+        steps.map(([name]) => name),
+        [
+          'identify',
+          'acquire',
+          'observe',
+          'resume',
+          'observe',
+          'act',
+          'receipt',
+          'observe',
+          'release',
+        ],
+      );
+      assert.deepEqual(
+        steps.filter(([name]) => name === 'observe').map(([, count]) => count),
+        [0, 0, 1],
+      );
+      assert(!JSON.stringify(steps).includes(pair.token));
       stop.abort();
       assert.equal((await host).status, 'cancelled');
       await assert.rejects(readFile(event.pair), { code: 'ENOENT' });

@@ -1,6 +1,6 @@
 # 跨机接入与验收
 
-**Windows 10/11 x64**　请使用[便携 CLI 包和 Mac 配对入口](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.1/remote-computer-use/WINDOWS.md)。下面的命令面向 POSIX 调用端。
+**Windows 10/11 x64**　请使用[便携 CLI 包和 Mac 配对入口](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.2/remote-computer-use/WINDOWS.md)。下面的命令面向 POSIX 调用端。
 
 **第一次联调**　先按[自动验收](ACCEPTANCE.md)说明生成十分钟临时凭据，执行三轮重连和单次点击，核对两端报告。该流程使用单独的验收服务和配对文件，无需分发日常窗口控制令牌。
 
@@ -15,11 +15,11 @@ CLI 电脑                                           被操作的 Mac
 127.0.0.1:7821 ── 已授权的 SSH 连接 ──→ 127.0.0.1:7821 → 计数器或指定窗口
 ```
 
-两端的 `127.0.0.1` 分别指向自己。电脑端继续仅监听回环地址。先用隔离计数器完成下列步骤，再由机主选择真实窗口。本版通过了同一台 Mac 上的真实 OpenSSH 联调。另一台电脑的 SSH 权限、网络路径及 CLI 配置仍需现场验收。
+两端的 `127.0.0.1` 分别指向自己。电脑端继续仅监听回环地址。先用隔离计数器完成下列步骤，再由机主选择真实窗口。已在同一台 Mac 上验证真实 OpenSSH 接续，并在 Windows v0.5.1 与 Mac 间完成三轮自动验收。两台实体机的 Codex 对话仍待实测。新调用端需单独核实 SSH 权限、网络路径及 CLI 配置。
 
 ## 1　机主启动电脑端
 
-在已登录图形桌面的 Mac 上使用 macOS 14+、Swift 6、Node.js 24+ 和 npm。首次从 [SWARM_DESIGN 源码](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.5.1/remote-computer-use)目录执行以下命令。已有安装时只需进入电脑端目录，执行最后一条。
+在已登录图形桌面的 Mac 上使用 macOS 14+、Swift 6、Node.js 24+ 和 npm。首次从 [SWARM_DESIGN 源码](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.5.2/remote-computer-use)目录执行以下命令。已有安装时只需进入电脑端目录，执行最后一条。
 
 ```sh
 cd remote-computer-use
@@ -111,5 +111,5 @@ node --env-file=.local/client.env examples/two-turn.mjs click
 
 - HTTP 客户端使用 `http://127.0.0.1:7821/v1/<操作名>`，MCP 使用 `http://127.0.0.1:7821/mcp`。两者按[接口约定](CONTRACT.md)共用租约。对话端分两轮保留自己的会话、任务和租约绑定，首轮传入 `observe_first: true`。第二轮先接续再重新取图。
 - 使用 Codex 时，仅把 [codex.toml](examples/codex.toml) 的服务器块合入已有配置，保留原有设置。由凭据工具为启动的 Codex 进程提供 `RCU_TOKEN`。Node 的 `--env-file` 只对本次 Node 命令生效。为 CLI 进程在 `NO_PROXY`、`no_proxy` 两个变量中追加 `127.0.0.1,localhost,::1`，保留已有例外。
-- 切到真实窗口前，机主按[电脑端说明](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.1/remote-computer-use/README.md)指定单一测试窗口并告知完整的 `Bundle ID:PID:窗口编号`。调用方更新 `RCU_TARGET`，把 `RCU_INPUT_POLICY` 改为 `read_only`，重新预检。只有机主启用逐次确认且双方明确同意时才使用 `confirm_each`。真实窗口不要运行计数器示例。只读同样会传输窗口图像。
+- 切到真实窗口前，机主按[电脑端说明](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.5.2/remote-computer-use/README.md)指定单一测试窗口并告知完整的 `Bundle ID:PID:窗口编号`。调用方更新 `RCU_TARGET`，把 `RCU_INPUT_POLICY` 改为 `read_only`，重新预检。只有机主启用逐次确认且双方明确同意时才使用 `confirm_each`。真实窗口不要运行计数器示例。只读同样会传输窗口图像。
 - 收尾先释放租约，再按 **Ctrl+C** 关闭终端 A，机主按 **Ctrl+C** 停止电脑端。转发中断不自动释放租约，等待批准中的请求在服务感知断开时取消。已送达系统的操作须查证实际结果。停止共享后按需轮换专用令牌。

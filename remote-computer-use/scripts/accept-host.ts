@@ -3,7 +3,9 @@ import { mkdir, lstat, writeFile, unlink } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Acceptance, type End } from '../src/acceptance.ts';
-import { listen, serve } from '../src/http.ts';
+import { serve, type Endpoint } from '../src/http.ts';
+import { Computer, type Operation } from '../src/computer.ts';
+import type { Frame } from '../src/native.ts';
 
 type HostRun = {
   dir?: string;
@@ -12,8 +14,28 @@ type HostRun = {
   mode: 'accept' | 'chat';
   ssh?: { host: string; port: number; user: string; key: string };
   signal?: AbortSignal;
+  onChatStep?: (operation: Operation, count?: number) => void;
 };
 type Ready = { status: 'ready'; pair: string; port: number; expires_at: number };
+
+// Report only completed demonstration operations to the operator. A preflight
+// may identify the host more than once. Never forward a frame, token or binding.
+function chatEndpoint(session: string, progress: HostRun['onChatStep']): Endpoint {
+  const computer = new Computer({ envId: 'demo-' + session, backend: 'demo', maxActions: 1 });
+  let connected = false;
+  return {
+    revoke: () => computer.revoke(),
+    async call(operation, params, caller, via) {
+      const result = await computer.call(operation, params, caller);
+      if (via === 'mcp' && (operation !== 'identify' || !connected)) {
+        if (operation === 'identify') connected = true;
+        const count = operation === 'observe' ? (result.demo as Frame['demo'])?.count : undefined;
+        progress?.(operation, count);
+      }
+      return result;
+    },
+  };
+}
 
 async function main() {
   const { values } = parseArgs({
@@ -52,21 +74,17 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
       throw Error('private_directory');
   }
-  const pair = dir + '/' + session + '.pair.json';
+  const prefix = options.ssh ? (options.mode === 'chat' ? 'Codex-Chat-' : 'Auto-Check-') : '';
+  const pair = dir + '/' + prefix + session + '.pair.json';
   const report = dir + '/' + session + '.host.json';
   const expires_at = Date.now() + options.ttl * 1000;
   const end = Promise.withResolvers<End>();
   const trial =
     options.mode === 'accept' ? new Acceptance(session, expires_at, end.resolve) : undefined;
-  const host = trial
-    ? await serve({ port: options.port, token }, trial)
-    : await listen({
-        port: options.port,
-        token,
-        envId: 'demo-' + session,
-        backend: 'demo',
-        maxActions: 1,
-      });
+  const host = await serve(
+    { port: options.port, token },
+    trial ?? chatEndpoint(session, options.onChatStep),
+  );
   const cancel = () => end.resolve('cancelled');
   process.on('SIGINT', cancel);
   process.on('SIGTERM', cancel);

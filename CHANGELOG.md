@@ -1,5 +1,14 @@
 # 版本记录
 
+## [v0.5.2](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.5.2) · 2026-12-28
+
+修复 [Mac 配对启动器](remote-computer-use/Pair-Windows.command)第一屏把 `2` 当作内网地址编号的问题。原来需要先选择地址并确认短用户名，第三步才会显示对话选项。
+
+- 第一屏选 `1` 自动验收或 `2` Codex 中文对话。单一内网地址自动选取，多地址时单独提示。增加 [2-Codex-Chat.command](remote-computer-use/2-Codex-Chat.command) 直接进入对话配对。
+- 对话文件以 `Codex-Chat-` 开头，验收文件以 `Auto-Check-` 开头。Mac 窗口显示对话连接、读数、操作回执和释放状态。Windows v0.5.1 可直接使用新文件。
+- 40 项基础检查和 16 项集成测试通过。用真实终端分别验证两种 Mac 对话入口、旧客户端读取、计数器从 0 到 1 及配对清理。本机 OpenSSH 和离线 Codex CLI 验证了七个 MCP 工具。
+- 上一版已完成 Windows 到 Mac 的跨机自动验收，Mac 端核对了四次 SSH 连接和三份不同的应用回执。本版没有使用在线模型，实体机之间的 Codex 中文对话仍待实测。
+
 ## [v0.5.1](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.5.1) · 2026-12-28
 
 修复 [Windows 调用端](remote-computer-use/WINDOWS.md)在 SSH 登录成功后仍可能等待约 90 秒并报 `connect / ssh_failed` 的问题。
