@@ -31,7 +31,7 @@ v0.6.0 引入的 `swarm-windows-v2` 配对文件仅用于 `mode=window`。原 `s
 
 ### 文本编辑的额外限制
 
-Mac v0.7.0 的入口 `4` 沿用单窗口 v2。配对文件和 `identify` 表示通用权限上限，以便 Windows v0.6.x 直接接入。专用入口在本机收紧权限。逐次确认时 `resume.remaining_actions` 最多为 1，出现确认请求即占用，拒绝后也不恢复。只读仍为 0。调用方不可传入路径、指定文件或放宽权限。
+自 Mac v0.7.0 起，入口 `4` 沿用单窗口 v2。配对文件和 `identify` 表示通用权限上限，以便 Windows v0.6.x 直接接入。专用入口在本机收紧权限。逐次确认时 `resume.remaining_actions` 最多为 1，出现确认请求即占用，拒绝后也不恢复。只读仍为 0。调用方不可传入路径、指定文件或放宽权限。
 
 1. Mac 在私有目录新建一份空白纯文本文档，并用单独的系统文本编辑实例打开。每次取图核对应用、进程、窗口、文件、访问权限与正文状态。文件名可在授权截图的标题栏中看到。配对文件和回执不包含文件名或路径。
 2. 对话端先观察文件名和空白正文，接续后以新截图复核。只有正文中央的常规文本区域适合作为坐标。唯一允许的动作是向空白正文发一次 `set_text`，内容必须完整等于 `SWARM 文档测试`。禁止点击和补发。插入光标闪烁时驱动只会短暂等待原画面再次出现，仍要求整张 PNG 一致。
@@ -39,7 +39,7 @@ Mac v0.7.0 的入口 `4` 沿用单窗口 v2。配对文件和 `identify` 表示�
 
 ## 专用验收服务
 
-v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.0/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
+v0.4.0 提供[独立的限时验收流程](ACCEPTANCE.md)。普通服务仍沿用下文约定。机主运行 `npm run accept:host` 或在 [Windows 配对](https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.1/remote-computer-use/WINDOWS.md)中选择自动验收时启用额外限制。它仅允许 `demo-counter` 的三轮隔离任务，输入上限每轮 1 次，动作仅限预设的按钮中心。验收模式不接受日常令牌，不新增网络接口。
 
 每轮先通过 HTTP 调用 `acquire`（`observe_first: true`）和 `observe`。调用方重建 SSH 通道，完成 [MCP 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具发现](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)，重新核验环境后，依次调用 MCP 工具 `resume → observe → act → receipt → observe → release`。偏离允许范围的调用会被拒绝，可能返回 `acceptance_scope`。可随时查询已有回执。提前释放有效租约会取消本次验收，正常第三轮释放后服务退出。
 

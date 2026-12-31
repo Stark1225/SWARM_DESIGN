@@ -1,7 +1,7 @@
 // macOS operator helper. Uses an existing system SSH login and only the local operator’s chosen target.
 import { networkInterfaces, userInfo } from 'node:os';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
@@ -262,6 +262,16 @@ function showWindowError(code) {
   );
 }
 
+// Keep the existing full path and give Finder a separate, copyable directory.
+export function formatFileLocation(path) {
+  const file = resolve(path);
+  return [
+    file,
+    '在访达按 Command + Shift + G，粘贴下一行文件夹路径即可打开所在目录。',
+    dirname(file),
+  ].join('\n');
+}
+
 async function main() {
   const { values } = parseArgs({ options: { mode: { type: 'string' } } });
   const options = await choose(values.mode);
@@ -320,8 +330,10 @@ async function main() {
               '接续后如有提示，请在 25 秒内切回授权窗口。切回只刷新截图，输入仍需单独批准。',
             );
         }
-        console.log('请通过私密渠道仅把下方文件传到自己的 Windows 电脑。');
-        console.log(resolve(pair));
+        console.log(
+          '请通过私密渠道将本次配对文件传到自己的 Windows。核对完整文件名，勿传旧文件或整个文件夹。',
+        );
+        console.log(formatFileLocation(pair));
         console.log('\n在 Windows 双击 2-Mac.cmd，按提示输入本机校验码  ' + code);
         console.log(
           window
@@ -333,7 +345,12 @@ async function main() {
         console.log('配对到期时间  ' + new Date(expires_at).toLocaleTimeString('zh-CN'));
         console.log('请保持本窗口打开，关闭窗口将结束配对。按 Control+C 可提前停止。');
         console.log('正在等待 Windows 连接…');
-        spawnSync('/usr/bin/open', ['-R', resolve(pair)], { stdio: 'ignore' });
+        const reveal = spawnSync('/usr/bin/open', ['-R', resolve(pair)], {
+          stdio: 'ignore',
+          timeout: 3000,
+        });
+        if (reveal.status !== 0)
+          console.log('访达未能自动选中文件。按上方路径手动查找即可，无需重新配对。');
       },
     );
     if (window) {
@@ -350,7 +367,7 @@ async function main() {
         const state = await waitForTextEditSave(target);
         console.log(
           state === 'saved'
-            ? '磁盘核对通过，已保存  ' + target.document
+            ? '磁盘核对通过。测试文档已保存在 Mac。\n' + formatFileLocation(document.path)
             : '界面已写入，未确认文件保存。请核对原文档，不要补发。',
         );
       }

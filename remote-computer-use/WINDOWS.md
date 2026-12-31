@@ -1,14 +1,20 @@
 # Windows x64 便携对话端
 
-适用于 Intel 或 AMD 处理器的 Windows 10/11。电脑上已有 Codex 桌面版时可以保留。下载或接收机主提供的 `SWARM_DESIGN-Codex-CLI-Windows-x64-v0.7.0.zip`，在自己的本地用户目录“全部解压”。预留约 1 GB。Windows 端无需预装 Node.js、npm 或 WSL。
+适用于 Intel 或 AMD 处理器的 Windows 10/11。电脑上已有 Codex 桌面版时可以保留。下载或接收机主提供的 `SWARM_DESIGN-Codex-CLI-Windows-x64-v0.7.1.zip`，在自己的本地用户目录“全部解压”。预留约 1 GB。Windows 端无需预装 Node.js、npm 或 WSL。
 
-**已经在用 Windows v0.6.x**　继续用现有的 `2-Mac.cmd`。Mac v0.7.0 的文本编辑测试可直接配对。旧任务已经释放时，旧的校验码和标识也不再适用。
+**已经在用 Windows v0.6.x 或 v0.7.0**　继续用现有的 `2-Mac.cmd`。Mac v0.7.1 可直接配对。旧任务已经释放时，旧的校验码和标识也不再适用。
 
 ## Windows 已装 v0.5.x
 
 1. 关闭便携 CLI 旧窗口，把 `SWARM_DESIGN-Windows-Update-v0.5.x-to-v0.6.0.zip` 解压到现有的 `SWARM-CLI` 目录。应直接看到 `2-Mac.cmd`、`runtime` 和 `windows`，允许覆盖同名文件。这个小补丁需要原包的运行程序。
 2. 双击 `3-Check.cmd`，确认显示 **v0.6.0** 且校验通过。仍显示旧版时，检查是否多解压了一层文件夹。也可把新版完整包解压到新的空目录。原便携账号配置保留。
-3. 关闭旧配对，用 Mac v0.7.0 重新生成文件。旧版 Windows 不识别单窗口文件。Windows 端继续使用 `2-Mac.cmd`。
+3. 关闭旧配对，用 Mac v0.7.1 重新生成文件。旧版 Windows 不识别单窗口文件。Windows 端继续使用 `2-Mac.cmd`。
+
+## 找到本轮配对文件
+
+Mac 配对成功后，访达会选中本轮的 `*.pair.json`。找不到时，先看 Mac 配对终端。按 `Command + Shift + G` 打开访达的“前往文件夹”，粘贴终端单独显示的文件夹路径并回车。此目录在电脑端的 `.local/acceptance/` 下，默认隐藏。
+
+请核对完整文件名，只传本轮文件。测试文档位于 `.local/textedit/`，无需发送。共享结束后本轮配对文件会被清理，下一轮要重新生成。
 
 ## 用真实的“文本编辑”测试空白文档
 
@@ -112,7 +118,7 @@ v0.5.0 依赖 SSH 调试日志中的两行文字判断连接是否就绪。若�
 
 ## 排查与清理
 
-- 解压后请保留整个目录。若安全软件提示风险，先核对压缩包来源和 SHA-256，保留安全防护。可在 PowerShell 运行 `Get-FileHash .\SWARM_DESIGN-Codex-CLI-Windows-x64-v0.7.0.zip -Algorithm SHA256`，与机主通过可信渠道提供的摘要比对。
+- 解压后请保留整个目录。若安全软件提示风险，先核对压缩包来源和 SHA-256，保留安全防护。可在 PowerShell 运行 `Get-FileHash .\SWARM_DESIGN-Codex-CLI-Windows-x64-v0.7.1.zip -Algorithm SHA256`，与机主通过可信渠道提供的摘要比对。
 - 系统 OpenSSH 使用端口 22，Mac 端电脑服务只监听 `127.0.0.1:7821`。主机公钥不匹配时应停止核实。校验码用于匹配 Mac 屏幕与收到的文件，不能替代 SSH 登录或加密传输。
 - 请用 Windows 配对入口生成新文件。旧 POSIX 验收包的凭据、日常服务令牌与 Windows 配对文件互不替代。不要自行编辑配对文件。
 - 要清理便携版，可先在便携命令窗口执行 `codex logout`，备份自己的工作文件，再删除解压目录和当前用户的 `%LOCALAPPDATA%\SWARM_DESIGN`。不需要删除桌面版资料。
@@ -123,4 +129,4 @@ v0.5.0 依赖 SSH 调试日志中的两行文字判断连接是否就绪。若�
 
 构建输入缓存于 `.local/windows-cache/`。已有缓存时可用 `npm run pack:windows -- --offline`。开发中可加 `--preview` 在 `dist/.preview/` 检查工作区草稿，正式交付只用已提交的版本。
 
-`npm run check` 检查配置隔离、传输文件和完整性保护等。Mac 上的 `npm run test:windows` 用真实本机 OpenSSH、隔离计数器和本机同版本 Codex CLI 检查不依赖 shell 的连接逻辑。`npm run test:windows:window` 会打开项目自带的真实测试应用，核对单窗口权限、前后截图、确认与拒绝。两台实体机已完成三轮自动验收和隔离计数器中文对话。Mac v0.6.1 已通过双机单窗口验收。Windows 端核对了中文写入、一次加号点击、两份成功回执、最终画面和释放。Mac v0.6.2 的本机汇总经过 OpenSSH 与离线 Codex CLI 测试。`npm run test:textedit` 在 Mac 本机用同一链路验证系统文本编辑的只读、拒绝、单次写入、回执与文件保存。文本编辑尚待 Windows 实机复测。
+`npm run check` 检查配置隔离、传输文件和完整性保护等。Mac 上的 `npm run test:windows` 用真实本机 OpenSSH、隔离计数器和本机同版本 Codex CLI 检查不依赖 shell 的连接逻辑。`npm run test:windows:window` 会打开项目自带的真实测试应用，核对单窗口权限、前后截图、确认与拒绝。两台实体机已完成三轮自动验收和隔离计数器中文对话。Mac v0.6.1 已通过双机单窗口验收。Windows 端核对了中文写入、一次加号点击、两份成功回执、最终画面和释放。Mac v0.6.2 的本机汇总经过 OpenSSH 与离线 Codex CLI 测试。`npm run test:textedit` 在 Mac 本机用同一链路验证系统文本编辑的只读、拒绝、单次写入、回执与文件保存。Mac v0.7.0 已完成 Windows 实机的两轮文档验收。Windows 核对到 `applied` 和新画面，Mac 核对了正文、自动保存的文件以及共享关闭。

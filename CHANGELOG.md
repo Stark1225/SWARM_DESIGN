@@ -1,5 +1,13 @@
 # 版本记录
 
+## [v0.7.1](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.7.1) · 2026-12-31
+
+**Windows 到 Mac 的系统文本编辑双机验收通过。** 本轮使用 Mac v0.7.0。Windows 上的 Codex 首轮只观察并保留任务，第二轮核对同一份空白文档，执行一次 `set_text`。Windows 报告原回执为 `applied`，新截图中的正文为“SWARM 文档测试”，未点击、手动保存、切窗或补发。Mac 独立回读到相同正文，随后确认本轮配对文件已清理、监听已关闭，自动保存的文件为 18 字节 UTF-8，无额外换行。
+
+- [Mac 配对启动器](remote-computer-use/Pair-Windows.command)单独列出配对文件的完整路径和所在文件夹。访达未能自动选中时，可按 `Command + Shift + G` 粘贴文件夹路径，无需重新配对。磁盘核对通过后另列已保存文档的位置。
+- 本版保留配对格式、操作权限和 Windows 启动程序。Windows v0.6.x 和 v0.7.0 可沿用原有的 `2-Mac.cmd`。
+- 本机通过 60 项基础检查、15 项集成测试。在独立目录模拟访达定位成功和失败，核对带中文及空格的路径、文件权限与配对清理。新增路径提示尚未在实体 Windows 与 Mac 之间复测。
+
 ## [v0.7.0](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.7.0) · 2026-12-28
 
 **真实文档读写已通过 Mac 本机验证。** [文本编辑启动器](remote-computer-use/4-TextEdit.command)与主菜单 `4` 会在机主同意后新建一份空白纯文本文档，交给系统“文本编辑”单独打开。Windows v0.6.x 可沿用 `2-Mac.cmd`。详见[两轮指令与验收标准](remote-computer-use/WINDOWS.md)。

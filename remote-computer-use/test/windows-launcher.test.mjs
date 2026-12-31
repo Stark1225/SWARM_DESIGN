@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dirname, resolve } from 'node:path';
 import { choosePairing } from '../scripts/windows-host.mjs';
+
+test('Finder guidance retains the exact file and gives a separate pasteable hidden folder', async () => {
+  const { formatFileLocation } = await import('../scripts/windows-host.mjs');
+  for (const name of ['Auto-Check', 'Codex-Chat', 'Mac-Window-Read', 'Mac-Window-Confirm']) {
+    const path = resolve('联调 Mac', '.local', 'acceptance', name + '-this-round.pair.json');
+    const lines = formatFileLocation(path).split('\n');
+    assert(lines.includes(path));
+    assert.match(lines.at(-2), /访达.*Command.*Shift.*G/);
+    assert.equal(lines.at(-1), dirname(path));
+    assert.equal(lines.filter((line) => line.includes('.pair.json')).length, 1);
+  }
+});
+
+test('saved document guidance resolves the document directory separately from pairing data', async () => {
+  const { formatFileLocation } = await import('../scripts/windows-host.mjs');
+  const path = '.local/textedit/sample.txt';
+  const lines = formatFileLocation(path).split('\n');
+  assert(lines.includes(resolve(path)));
+  assert.equal(lines.at(-1), resolve('.local/textedit'));
+  assert.doesNotMatch(lines.join('\n'), /acceptance|\.pair\.json|Windows/);
+});
 
 async function select(replies, addresses = ['192.168.1.28'], mode) {
   const prompts = [];

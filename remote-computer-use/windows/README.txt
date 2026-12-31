@@ -1,6 +1,6 @@
-SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.7.0
+SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.7.1
 
-Windows v0.6.x 可继续使用现有 2-Mac.cmd，直接与 Mac v0.7.0 配对。
+Windows v0.6.x 和 v0.7.0 可继续使用原有 2-Mac.cmd，直接与 Mac v0.7.1 配对。
 已有标准 v0.5.x 时，关闭旧启动器，把六文件更新包直接解压到同时有 2-Mac.cmd 和 runtime 的目录。
 覆盖同名文件，双击 3-Check.cmd 检查 v0.6.0。旧版不认识 Mac-Window 配对文件。
 
@@ -31,6 +31,8 @@ Windows v0.6.x 可继续使用现有 2-Mac.cmd，直接与 Mac v0.7.0 配对。
      只有一个内网地址时自动选取。确认获准的 Mac 短用户名，按回车使用当前账户。保持窗口打开。
      对话文件以 Codex-Chat- 开头，验收文件以 Auto-Check- 开头。每次配对应使用新生成的文件。
   3. 只通过私密渠道把 Mac 选中的 .pair.json 文件复制到 Windows 本机用户目录。
+     若未看到文件，在 Mac 访达按 Command + Shift + G，粘贴配对终端列出的文件夹路径。
+     只选择与终端显示的完整文件名一致的文件，勿传旧文件或整个文件夹。
      双击 2-Mac.cmd，将收到的文件拖进打开的黑色窗口，按回车。输入 Mac 屏幕上的 12 位校验码。
      核对 Mac 地址、账户和模式。要对话时，确认显示“Codex 中文对话”再输入 Y。
   4. 如 OpenSSH 提示登录，只在系统 SSH 提示下完成验证。SSH 密钥已配置时可直接使用。
@@ -93,5 +95,5 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
 请不要转发 %LOCALAPPDATA%\SWARM_DESIGN 目录。只可分发最初的 ZIP。
 
 构建来源和版本见 bundle.json。随附软件的许可与声明见 licenses 和运行程序的 voice 目录。
-使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.0/remote-computer-use/WINDOWS.md
+使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.1/remote-computer-use/WINDOWS.md
 Codex CLI  https://learn.chatgpt.com/docs/cli
