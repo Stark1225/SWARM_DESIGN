@@ -8,11 +8,15 @@
 
 ## 跨机首次联调
 
+**开始前**　请保持 Mac 图形桌面已解锁。锁屏时真实窗口模式会停止。若输入可能已经发出，请先核对原任务，切勿重发。
+
+**单文档任务**　双击 [5-Swarm-Task.command](5-Swarm-Task.command) 或主菜单选 `5`。先将 Windows 便携包[升级到 v0.8.0](WINDOWS.md)。机主输入 `Y` 后创建新的测试文档。对话端第一轮提交并核对空白，第二轮接续，机主在 Mac 核对写入预览后批准一次。电脑端查回执、回读正文，释放后在本机显示保存进度并核对磁盘文件。对话端只取得验收状态。详见[任务和错误处理](TASKS.md)、[任务 OpenAPI](task-openapi.json)。
+
 **找配对文件**　Mac 启动器会让访达选中本轮的 `*.pair.json`。若访达窗口被遮住或未打开，按 `Command + Shift + G`，粘贴启动器单独显示的 `.local/acceptance` 文件夹完整路径并回车。只传终端显示的同名文件。共享结束后本轮配对文件会自动移除，重新连接时请用新文件。
 
 **文本编辑空白文档**　双击 [4-TextEdit.command](4-TextEdit.command) 或在主菜单选 `4`。屏幕录制用于取图，辅助功能用于核对应用、窗口与文档，连只读也需要这两项权限。默认只读，选 `2` 可逐次确认。输入 `Y` 后才创建专用的空白纯文本文件，用系统“文本编辑”新实例打开。不要在该窗口打开其他文档。Windows 端仍选 `2-Mac.cmd`，按[两轮操作说明](WINDOWS.md)连接。
 
-本入口只允许一次写入确认。点击、其他文字、非正文区域、已有正文或身份不匹配都会被拒绝。写入时，必须在 Mac 确认红圈位于正文且拟写文字恰为“SWARM 文档测试”。Mac 回读正文，配对关闭后再等待自动保存，最多 45 秒。成功时终端显示“磁盘核对通过”，并另列已保存文档和 `.local/textedit` 文件夹的路径。超时或不符时请核对原文档，切勿补发。测试文档保留在本机 `.local/textedit/`，用完后可自行关闭并清理。启动器不调用保存快捷键。
+本入口只允许一次写入确认。点击、其他文字、非正文区域、已有正文或身份不匹配都会被拒绝。写入时，必须在 Mac 确认红圈位于正文且拟写文字恰为“SWARM 文档测试”。Mac 回读正文，配对关闭后再等待自动保存，最多 45 秒。若测试文档仍在前台，Mac 会显示本机核对进度。成功时终端显示“磁盘核对通过”，并另列已保存文档和 `.local/textedit` 文件夹的路径。超时或不符时请核对原文档，切勿补发。测试文档保留在本机 `.local/textedit/`，用完后可自行关闭并清理。启动器不调用保存快捷键。
 
 **Windows x64 调用端**　[升级及配对指南](WINDOWS.md)。首次在 Mac 安装依赖后，双击 [3-Mac-Window.command](3-Mac-Window.command)，选择独立测试窗口或已有应用，核对只读或逐次确认权限。使用本次 `Mac-Window-*.pair.json` 连接 Windows v0.6.0 或更新版本的 `2-Mac.cmd`。只读也会传输所选窗口的截图。每次配对仅限一个窗口任务，三分钟内最多两次输入确认，释放后重新配对。
 
@@ -20,7 +24,7 @@
 
 **核对结果**　从 Mac v0.6.2 起，启动器会在配对终端显示本次的画面、写入和点击次数，以及成功回执中已被查询的份数。重复请求或重复查询同一份回执均只计一次。出现结果未知或处理中时，先核对应用实际状态，避免补发。汇总只包含计数，单窗口模式不会生成报告文件。
 
-[Pair-Windows.command](Pair-Windows.command) 的 `1` 仍用于三轮验收，`2` 或 [2-Codex-Chat.command](2-Codex-Chat.command) 用于隔离计数器对话，`3` 为单窗口模式，`4` 用于新建文本编辑文档。以下验收命令适用于 POSIX 调用端。
+[Pair-Windows.command](Pair-Windows.command) 的 `1` 仍用于三轮验收，`2` 或 [2-Codex-Chat.command](2-Codex-Chat.command) 用于隔离计数器对话，`3` 为单窗口模式，`4` 用于手动操作新的文本编辑文档，`5` 用于下发并验收文档任务。以下验收命令适用于 POSIX 调用端。
 
 双方只验证接口时，优先使用[自动验收](ACCEPTANCE.md)。调用端初始化 SSH 别名后，机主在已安装依赖的 `remote-computer-use/` 运行 `npm run accept:host`。将终端标注的临时配对文件经私密渠道交给调用方。此模式只允许三轮预设任务，不加载日常服务的凭据，不读取桌面。不要与占用同一端口的普通服务同时启动。
 
@@ -79,7 +83,7 @@ npm run counter -- click
 
 同机可直连 `http://127.0.0.1:7821/mcp` 或 `http://127.0.0.1:7821/v1/<操作>`。跨机请使用[跨机接入指南](CONNECT.md)。调用方在已核实 SSH 主机身份并配置专用别名后，用 [tunnel.sh](examples/tunnel.sh) 建立回环转发，再用 [preflight.mjs](examples/preflight.mjs) 核对环境、目标与输入策略。预检不申请租约或截图，转发和电脑端服务分别前台运行。
 
-如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.6.2.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.6.2.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
+如需交付给 CLI 端，在干净的 Git 检出目录中进入 `remote-computer-use/`，运行 `npm run pack:handoff`。需要支持 `git archive --add-virtual-file` 和 `--mtime` 的 Git。脚本将当前提交的自动验收包、完整 CLI 对接包、电脑端源码和 SHA-256 校验清单写入 `dist/`。POSIX 调用端首次对接只需转发原始 `SWARM_DESIGN-Acceptance-v0.8.0.zip`。正式集成可用完整 CLI 对接包。三份包放在同一目录时可用 `shasum -a 256 -c SWARM_DESIGN-v0.8.0.sha256` 核对。配置后的 `.local/` 始终留在各自电脑。
 
 **普通 HTTP 客户端**将 [smoke.mjs](examples/smoke.mjs) 和 [two-turn.mjs](examples/two-turn.mjs) 保存在调用方的 `examples/` 目录。由本地凭据工具给进程注入 `RCU_ENV_ID`、`RCU_TOKEN`，然后运行 `node examples/smoke.mjs`。两轮联调用 `node examples/two-turn.mjs observe` 和 `node examples/two-turn.mjs click`。两个客户端仅使用 Node 内置模块。
 
@@ -133,14 +137,16 @@ npm start -- --macos --bundle com.example.TestApp --pid 1234 --window 5678 --con
 | `npm run test:ssh:cli` | 两个实际 Codex CLI 进程使用本地固定响应，在两轮之间关闭再建立 SSH 通道，核对原会话、租约与回执 |
 | `npm run test:ssh:window` | Codex App Server 通过 MCP 和真实 SSH 转发操作自建 macOS 测试应用 |
 | `npm run test:windows:window` | 用临时测试应用、真实 SSH 和离线 Codex 走 Windows 单窗口配对，验证截图、只读拒绝、逐次确认、中文输入、单击、取消与释放。仅在图形桌面上主动运行 |
+| `npm run test:task:dialogue` | 两个离线 Codex CLI 进程分别提交和接续文档任务。两轮之间重建真实 SSH 通道，桌面使用测试替身 |
+| `npm run test:task` | 新建隔离样本文档，用真实 OpenSSH、Windows 连接逻辑及离线 Codex CLI 验证任务调度与磁盘验收 |
 | `npm run test:textedit` | 单独启动真实的文本编辑与空白测试文档，经本机 OpenSSH 和离线 Codex 检查只读、拒绝、一次写入、查回执、释放和自动保存 |
 | `npm run test:window` | 启动项目自带的独立 macOS 应用，验证限定窗口取图、旧帧拒绝、中文写入、单击回执和重叠窗口拒绝 |
 | `npm run test:combined` | 由 Codex App Server 经 MCP 完成上项真实窗口验收 |
-| `npm run schema` | 依据代码中的参数定义重新生成 `openapi.json`，修改协议后再运行 `npm run check` |
+| `npm run schema` | 依据代码中的参数定义重新生成 `openapi.json` 与 `task-openapi.json`，修改协议后再运行 `npm run check` |
 
-自动验收集成测试及三项 SSH 测试均在普通 macOS 用户下执行，使用系统自带的 OpenSSH，生成临时密钥和私有配置，仅监听 `127.0.0.1`，只允许到本轮服务端口的转发。测试结束后关闭转发、停止独立的 sshd 并移除临时身份。不会更改系统远程登录、用户 SSH 配置或防火墙。这些测试都不调用在线模型。CLI 和窗口的测试结果分别写入 `.local/ssh-test/scripted.json`、`.local/ssh-test/window/`。
+涉及 SSH 的集成测试均在普通 macOS 用户下执行，使用系统自带的 OpenSSH，生成临时密钥和私有配置，仅监听 `127.0.0.1`，只允许到本轮服务端口的转发。测试结束后关闭转发、停止独立的 sshd 并移除临时身份。不会更改系统远程登录、用户 SSH 配置或防火墙。这些测试都不调用在线模型。CLI 和窗口的测试结果分别写入 `.local/ssh-test/scripted.json`、`.local/ssh-test/window/`。
 
-真实窗口测试需要已有的屏幕录制和辅助功能权限，会短暂显示测试窗口并取得焦点。它们以本次创建的应用 PID 和窗口编号为限定条件，受控测试只对自建测试应用或 `test:textedit` 刚创建的专用空白文档使用测试审批函数。后者还会核对文件、画面和固定文字，完成后仅在文档与磁盘一致时关闭新实例，截图保存在 `.local/textedit-test/`。正常配对必须由机主当场批准。测试应用另行报告实际读到的文本、计数和回执。不经 SSH 的窗口测试将截图与脱敏结果放在 `.local/window-test/`，后续运行更新此目录。日常服务不保存截图或动作内容日志。目标应用可以保存文档，客户端和本地确认终端仍可能留存内容。
+真实窗口测试需要已有的屏幕录制和辅助功能权限，会短暂显示测试窗口并取得焦点。它们以本次创建的应用 PID 和窗口编号为限定条件，受控测试只对自建测试应用或 `test:textedit`、`test:task` 刚创建的专用空白文档使用测试审批函数。后者还会核对文件、画面和固定文字，完成后仅在文档与磁盘一致时关闭新实例，仅 `test:textedit` 在 `.local/textedit-test/` 保存样本截图。正常配对必须由机主当场批准。测试应用另行报告实际读到的文本、计数和回执。不经 SSH 的窗口测试将截图与脱敏结果放在 `.local/window-test/`，后续运行更新此目录。日常服务不保存截图或动作内容日志。目标应用可以保存文档，客户端和本地确认终端仍可能留存内容。
 
 ### Codex 两轮验收
 

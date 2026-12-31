@@ -221,7 +221,9 @@ export async function checkChat(link, pair) {
       info.input_policy === expected.input_policy && info.max_actions === expected.max_actions,
       'wrong_policy',
     );
-    const actions = expected.max_actions ? ['click', 'set_text'] : [];
+    if (pair.mode === 'task') check(info.kind === expected.kind, 'wrong_policy');
+    const actions =
+      pair.mode === 'task' ? ['set_text'] : expected.max_actions ? ['click', 'set_text'] : [];
     check(
       Array.isArray(info.actions) &&
         info.actions.length === actions.length &&

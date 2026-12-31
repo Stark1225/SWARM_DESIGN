@@ -11,7 +11,7 @@ import component from '../package.json' with { type: 'json' };
 import { targetSchema } from '../src/native.ts';
 import { runHost } from './accept-host.ts';
 import { approveWindow, operatorCommand, prepareWindow } from './operator.mjs';
-import { startTextEdit, sampleText, waitForTextEditSave } from './textedit.mjs';
+import { startTextEdit, inspectTextEdit, sampleText, waitForDocumentSave } from './textedit.mjs';
 import { startPractice } from './practice-window.mjs';
 import { pairCode, parsePair, privateAddress } from '../windows/portable.mjs';
 
@@ -34,6 +34,7 @@ const labels = {
   chat: '2 · Codex 中文对话',
   window: '3 · Mac 单窗口',
   textedit: '4 · 文本编辑空白文档',
+  task: '5 · SWARM 文档任务',
 };
 
 export async function choosePairing({ answer, addresses, user, mode }) {
@@ -45,7 +46,8 @@ export async function choosePairing({ answer, addresses, user, mode }) {
           '  2   Codex 中文对话  在 Windows 上用中文操作隔离计数器\n' +
           '  3   Mac 单窗口     选择独立测试窗口或已有应用，默认只读\n' +
           '  4   文本编辑       新建空白测试文档，默认只读\n' +
-          '  0   退出\n\n选择模式，输入 1、2、3 或 4 再回车 > ',
+          '  5   SWARM 文档任务  对话提交，Mac 批准后写入一次并自动验收，Windows 需 v0.8.0\n' +
+          '  0   退出\n\n选择模式，输入 1 至 5 再回车 > ',
       )
     )
       .trim()
@@ -55,6 +57,7 @@ export async function choosePairing({ answer, addresses, user, mode }) {
     if (choice === '2') mode = 'chat';
     if (choice === '3') mode = 'window';
     if (choice === '4') mode = 'textedit';
+    if (choice === '5') mode = 'task';
   }
   if (!addresses.length) throw Error('lan');
   let host = addresses.length === 1 ? addresses[0] : undefined;
@@ -90,6 +93,7 @@ export async function choosePairing({ answer, addresses, user, mode }) {
 }
 
 export async function chooseWindow({ answer, permissions, pick, textEdit = false }) {
+  if (permissions.desktop_locked) throw Error('desktop_locked');
   if (permissions.screen_recording !== true) throw Error('screen_recording_required');
   async function menu(question) {
     while (true) {
@@ -131,7 +135,7 @@ export async function chooseWindow({ answer, permissions, pick, textEdit = false
       '\n授权范围  ' +
       (access === '2'
         ? textEdit
-          ? '逐次确认，仅写入“' + sampleText + '”一次，不允许点击'
+          ? '逐次确认，仅写入“' + sampleText + '”一次，不允许点击。共享关闭后显示本机保存进度'
           : '逐次确认（最多两次）'
         : '只读观察') +
       (textEdit ? '\n文档由“文本编辑”打开，可自动保存到本机。共享结束后文档保留。' : '') +
@@ -141,6 +145,20 @@ export async function chooseWindow({ answer, permissions, pick, textEdit = false
   if (consent.trim().toUpperCase() !== 'Y') return;
   if (textEdit) return { source: 'textedit', policy };
   return target ? { source: 'selected', target, policy } : { source: 'practice', policy };
+}
+
+export async function chooseTask({ answer, permissions }) {
+  if (permissions.desktop_locked) throw Error('desktop_locked');
+  if (permissions.screen_recording !== true) throw Error('screen_recording_required');
+  if (permissions.accessibility !== true) throw Error('accessibility_required');
+  const response = await answer(
+    '\n将用文本编辑新建一个空白测试文档。Windows 只收到任务状态，不会收到截图或文档路径。' +
+      '\n第一轮检查空白。第二轮需要在 Mac 单独批准，最多写入一次“' +
+      sampleText +
+      '”，释放后会显示本机进度窗口并核对自动保存。' +
+      '\n允许本次 SWARM 文档任务请输入 Y，直接回车取消 > ',
+  );
+  if (response.trim().toUpperCase() === 'Y') return { source: 'task', policy: 'confirm_each' };
 }
 
 async function choose(mode) {
@@ -174,6 +192,14 @@ async function choose(mode) {
     const [type, key] = pub.trim().split(/\s+/);
     if (type !== 'ssh-ed25519' || !key) throw Error('ssh');
     const options = { mode: selected.mode, ssh: { host, user, port: 22, key } };
+    if (selected.mode === 'task') {
+      const selection = await chooseTask({
+        answer: (text) => term.question(text),
+        permissions: operatorCommand('doctor'),
+      });
+      if (selection) return { ...options, selection };
+      return;
+    }
     const textEdit = selected.mode === 'textedit';
     if (selected.mode !== 'window' && !textEdit) return options;
     const selection = await chooseWindow({
@@ -190,6 +216,48 @@ async function choose(mode) {
     term.close();
     process.stdin.pause();
   }
+}
+
+function showTaskStep(status) {
+  const messages = {
+    preparing: '已收到文档任务，正在核对新文档。',
+    awaiting_confirmation: '已确认正文为空。请在 Windows 原对话中确认是否继续，最长三分钟。',
+    running: '正在核对窗口。请切回新文档，核对 Mac 上的输入请求再决定是否批准。',
+    saving: '回执与正文一致，已释放操作权限。正在核对自动保存，最多等 3 分 30 秒。',
+    passed: '文档任务验收通过。结果已可查询，等待对方确认收取。',
+    rejected: '本次操作已被拒绝。',
+    unknown: '写入结果不确定。请在 Mac 核对原文档，切勿补发。',
+    unverified: '已收到写入回执，验收未完成。请核对原文档，切勿补发。',
+    expired: '任务已到期。',
+    failed: '任务未完成，已停止操作。',
+    cancelled: '文档任务已取消。',
+  };
+  if (messages[status]) console.log(messages[status]);
+}
+
+export function formatTaskSummary(reason, report) {
+  const closing = {
+    finished: '对话端已确认收取结果。',
+    unacknowledged: '60 秒内未收到对话端确认，已停止提供结果查询。',
+    expired: '配对时间已到。',
+    cancelled: '机主已停止本次配对。',
+  };
+  const lines = ['文档任务配对已关闭。' + (closing[reason] ?? '')];
+  if (report.status === 'preparing') lines.push('没有收到文档任务。');
+  else {
+    lines.push(
+      [
+        '任务  ' + report.status,
+        '初始  ' + report.initial,
+        '回执  ' + report.receipt,
+        '正文  ' + report.body,
+        '释放  ' + report.release,
+        '保存  ' + report.save,
+      ].join('    '),
+    );
+    if (report.error) lines.push('未通过原因  ' + report.error);
+  }
+  return lines.join('\n');
 }
 
 function showChatStep(operation, count) {
@@ -242,6 +310,7 @@ export function formatWindowSummary({
 function showWindowError(code) {
   const notices = {
     resume_required: '已阻止输入。请接续刚才的任务，重新观察后再操作。',
+    desktop_locked: 'Mac 已锁屏，已阻止访问。请在本机解锁并核对当前任务，勿补发输入。',
     observation_required: '接续前请先观察授权窗口。',
     read_only: '这是只读共享，未执行输入。',
     not_foreground: '未执行输入。请切回授权窗口，重新观察后再决定。不要补点。',
@@ -278,28 +347,42 @@ async function main() {
   if (!options) return;
   const { mode, ssh, selection } = options;
   const practice = selection?.source === 'practice' ? await startPractice() : undefined;
-  const document = selection?.source === 'textedit' ? await startTextEdit() : undefined;
+  const scheduled = mode === 'task';
+  const document =
+    scheduled || selection?.source === 'textedit' ? await startTextEdit() : undefined;
   try {
     const target = document?.target ?? practice?.target ?? selection?.target;
-    if (mode === 'window') {
+    if (mode === 'window' || scheduled) {
       if (!target) throw Error('target_unavailable');
       const current = operatorCommand('windows', target.bundleId);
       if (!current.windows.some((w) => w.pid === target.pid && w.window_id === target.windowId))
         throw Error('target_unavailable');
     }
-    const window = target
+    const task = scheduled
       ? {
           target,
-          policy: selection.policy,
-          prepareInput: selection.policy === 'confirm_each' ? prepareWindow : undefined,
-          approve: selection.policy === 'confirm_each' ? approveWindow : undefined,
+          prepareInput: prepareWindow,
+          approve: approveWindow,
+          inspect: inspectTextEdit,
+          saved: waitForDocumentSave,
+          onUpdate: showTaskStep,
         }
       : undefined;
+    const window =
+      target && !scheduled
+        ? {
+            target,
+            policy: selection.policy,
+            prepareInput: selection.policy === 'confirm_each' ? prepareWindow : undefined,
+            approve: selection.policy === 'confirm_each' ? approveWindow : undefined,
+          }
+        : undefined;
     const result = await runHost(
       {
         mode,
         ssh,
         window,
+        task,
         signal: practice?.signal,
         ttl: 600,
         port: 7821,
@@ -310,7 +393,14 @@ async function main() {
         const raw = await readFile(pair, 'utf8');
         const scope = parsePair(raw);
         const code = pairCode(raw).match(/.{4}/g).join('-');
-        console.log('\n配对已就绪    ' + labels[document ? 'textedit' : options.mode]);
+        console.log(
+          '\n配对已就绪    ' + labels[scheduled ? 'task' : document ? 'textedit' : options.mode],
+        );
+        if (scheduled) {
+          console.log('授权目标  ' + scope.target + '    空白文档  ' + document.target.document);
+          console.log('请使用 Windows v0.8.0 或更新版本。传好文件后请切回这个新文档。');
+          console.log('如有提示，请在 25 秒内切回新文档。仅切回不会批准写入。');
+        }
         if (window) {
           console.log(
             '授权窗口  ' +
@@ -336,15 +426,17 @@ async function main() {
         console.log(formatFileLocation(pair));
         console.log('\n在 Windows 双击 2-Mac.cmd，按提示输入本机校验码  ' + code);
         console.log(
-          window
-            ? 'Windows 应显示“Mac 单窗口”。请核对目标与权限后确认。'
-            : options.mode === 'chat'
-              ? 'Windows 应显示“Codex 中文对话”。确认后在 Windows 的 Codex 中提问。'
-              : 'Windows 应显示“三轮自动验收”。确认后自动执行三轮。',
+          scheduled
+            ? 'Windows 应显示“SWARM 文档任务”。核对目标后按两轮提示操作。'
+            : window
+              ? 'Windows 应显示“Mac 单窗口”。请核对目标与权限后确认。'
+              : options.mode === 'chat'
+                ? 'Windows 应显示“Codex 中文对话”。确认后在 Windows 的 Codex 中提问。'
+                : 'Windows 应显示“三轮自动验收”。确认后自动执行三轮。',
         );
         console.log('配对到期时间  ' + new Date(expires_at).toLocaleTimeString('zh-CN'));
         console.log('请保持本窗口打开，关闭窗口将结束配对。按 Control+C 可提前停止。');
-        console.log('正在等待 Windows 连接…');
+        console.log(scheduled ? '请在 Windows 的对话中提交文档任务。' : '正在等待 Windows 连接…');
         const reveal = spawnSync('/usr/bin/open', ['-R', resolve(pair)], {
           stdio: 'ignore',
           timeout: 3000,
@@ -353,7 +445,12 @@ async function main() {
           console.log('访达未能自动选中文件。按上方路径手动查找即可，无需重新配对。');
       },
     );
-    if (window) {
+    if (scheduled) {
+      const report = result.taskResult;
+      console.log(formatTaskSummary(result.status, report));
+      if (report.status === 'passed')
+        console.log('已保存的测试文档\n' + formatFileLocation(document.path));
+    } else if (window) {
       console.log(
         result.status === 'released'
           ? '本次单窗口任务已结束，配对已撤销。'
@@ -364,7 +461,7 @@ async function main() {
       console.log(formatWindowSummary(result.windowSummary));
       if (document && result.windowSummary.writes === 1) {
         console.log('本机已回读正文。共享已关闭，正在核对文本编辑的自动保存，最多等 45 秒。');
-        const state = await waitForTextEditSave(target);
+        const state = await waitForDocumentSave(target, undefined, 45000);
         console.log(
           state === 'saved'
             ? '磁盘核对通过。测试文档已保存在 Mac。\n' + formatFileLocation(document.path)
@@ -382,6 +479,7 @@ async function main() {
   }
 }
 const errors = {
+  desktop_locked: 'Mac 已锁屏或当前账户不在前台。请在本机解锁后再打开启动器。',
   screen_recording_required:
     '请在 Mac 的“系统设置 → 隐私与安全性 → 屏幕与系统音频录制”中核对运行启动器的终端权限。授权后重新启动终端。',
   accessibility_required:
@@ -390,7 +488,7 @@ const errors = {
   practice_failed: '独立测试窗口启动失败。请检查 Swift 编译环境，重新运行启动器。',
   driver_unavailable: '无法启动 Mac 窗口选择器，请检查电脑端构建及图形登录。',
   capture_failed: '无法读取可选窗口列表，请核对终端的屏幕录制权限。',
-  configuration: '请选择自动验收、Codex 中文对话、Mac 单窗口或文本编辑。',
+  configuration: '请在配对菜单中选择 1 至 5。',
   ssh: '未检测到已开启的 Mac 远程登录或 Ed25519 主机公钥。请在系统设置的“通用 → 共享 → 远程登录”中核对授权。仅使用 Windows CLI 无需开启它。',
   textedit_accessibility:
     '核对文档和正文需要终端的“辅助功能”权限，只读模式也需要。请在“系统设置 → 隐私与安全性 → 辅助功能”中核对。',

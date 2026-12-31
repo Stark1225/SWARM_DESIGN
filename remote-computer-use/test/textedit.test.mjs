@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { basename } from 'node:path';
-import { link, symlink, unlink, writeFile } from 'node:fs/promises';
+import { link, symlink, unlink, writeFile, readFile } from 'node:fs/promises';
 import { Computer, inputs } from '../src/computer.ts';
 import { targetSchema } from '../src/native.ts';
 import * as samples from '../scripts/textedit.mjs';
@@ -88,4 +88,25 @@ test('disk verification waits for a later save without generating the text itsel
   await new Promise((resolve) => setTimeout(resolve, 75));
   await writeFile(path, samples.sampleText);
   assert.equal(await pending, 'saved');
+});
+
+test('ending a scheduled task interrupts its extended read-only autosave wait', async (t) => {
+  const path = await samples.createBlankDocument();
+  t.after(() => unlink(path));
+  const stop = new AbortController();
+  const pending = samples.waitForDocumentSave({ ...target, document: basename(path) }, stop.signal);
+  stop.abort();
+  assert.equal(await pending, 'unavailable');
+  assert.equal((await readFile(path)).length, 0);
+});
+
+test('the local saving status window is unavailable for a generic or unpinned window', async () => {
+  const { startSaveProgress } = await import('../scripts/operator.mjs');
+  for (const input of [
+    { ...target, document: undefined },
+    { ...target, bundleId: 'other.app' },
+    { ...target, document: 'file.txt' },
+  ]) {
+    assert.throws(() => startSaveProgress(input), /document_scope/);
+  }
 });

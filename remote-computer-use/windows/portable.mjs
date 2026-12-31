@@ -21,15 +21,21 @@ const shape = (obj, keys) =>
   Object.keys(obj).length === keys.split(' ').length &&
   Object.keys(obj).sort().join(' ') === keys;
 function validScope(p) {
-  if (p?.mode !== 'window')
+  const task = p?.mode === 'task';
+  if (!task && p?.mode !== 'window')
     return (
       shape(p, 'expires_at format mode port session ssh token') &&
       p.format === 'swarm-windows-v1' &&
       ['accept', 'chat'].includes(p.mode)
     );
   if (
-    !shape(p, 'expires_at format input_policy max_actions mode port session ssh target token') ||
-    p.format !== 'swarm-windows-v2' ||
+    !shape(
+      p,
+      task
+        ? 'expires_at format input_policy kind max_actions mode port session ssh target token'
+        : 'expires_at format input_policy max_actions mode port session ssh target token',
+    ) ||
+    p.format !== (task ? 'swarm-windows-v3' : 'swarm-windows-v2') ||
     typeof p.target !== 'string'
   )
     return false;
@@ -38,17 +44,23 @@ function validScope(p) {
     target &&
     Number(target[1]) <= 2147483647 &&
     Number(target[2]) <= 4294967295 &&
-    ((p.input_policy === 'read_only' && p.max_actions === 0) ||
-      (p.input_policy === 'confirm_each' && p.max_actions === 2))
+    (task
+      ? p.kind === 'textedit_sample' &&
+        p.target.startsWith('com.apple.TextEdit:') &&
+        p.input_policy === 'confirm_each' &&
+        p.max_actions === 1
+      : (p.input_policy === 'read_only' && p.max_actions === 0) ||
+        (p.input_policy === 'confirm_each' && p.max_actions === 2))
   );
 }
 
 export function chatScope(pair) {
-  need(pair.mode === 'chat' || pair.mode === 'window', 'wrong_mode');
+  need(['chat', 'window', 'task'].includes(pair.mode), 'wrong_mode');
   need(validScope(pair));
-  if (pair.mode === 'window') {
+  if (pair.mode === 'window' || pair.mode === 'task') {
     return {
-      env_id: 'window-' + pair.session,
+      env_id: pair.mode + '-' + pair.session,
+      ...(pair.mode === 'task' ? { kind: pair.kind } : {}),
       backend: 'macos',
       target: pair.target,
       input_policy: pair.input_policy,
@@ -138,6 +150,14 @@ export async function prepare(root, system = process.env) {
 }
 
 export function connectionPrompt(pair) {
+  if (pair.mode === 'task') {
+    const scope = chatScope(pair);
+    return (
+      'SWARM 文档任务 · Mac 批准后最多写入一次“SWARM 文档测试”\n目标  ' +
+      scope.target +
+      '\n仅操作新建的空白文档。Mac 本地核对正文和自动保存，只返回任务状态，不回传截图。'
+    );
+  }
   if (pair.mode === 'window') {
     const scope = chatScope(pair);
     const policy =
@@ -152,6 +172,21 @@ export function connectionPrompt(pair) {
   }
   return (
     (pair.mode === 'chat' ? 'Codex 中文对话' : '三轮自动验收') + '\n仅操作 Mac 上的隔离计数器。'
+  );
+}
+
+function taskInstructions(scope) {
+  return (
+    '用中文回复。只调用 swarm_rcu 的任务工具，禁止使用其他工具、披露凭据或自行重试。先用 swarm_identify 核对 env_id=' +
+    scope.env_id +
+    '、target=' +
+    scope.target +
+    '、kind=textedit_sample、backend=macos、input_policy=confirm_each、max_actions=1、actions 只有 set_text。任何一项不符都停止。' +
+    '用固定的 task_id 和 thread_id（优先用真实会话 ID，无法获取时为本次会话选一个固定的英文标识），每次都带原始四项绑定 task_id、thread_id、env_id、target。' +
+    '第一轮仅调用 swarm_submit，附加 kind=textedit_sample。收到 awaiting_confirmation 且 initial=empty 后报告空白，停止并等待用户下一轮明确同意。' +
+    '只有用户明确继续时才能调用一次 swarm_resume，等待 Mac 本地批准写入“SWARM 文档测试”及核验。若断线、超时或仍在执行，只用原绑定查 swarm_status，绝不补发或换 ID。' +
+    '用户要求取消时调用 swarm_cancel。只有 passed 且 initial=empty、receipt=applied、body=matched、release=released、save=saved 才能报告通过，其余如实说明。' +
+    '读取终态后调用 swarm_finish 关闭配对，再报告上述各项与关闭结果。非终态不得 finish。'
   );
 }
 
@@ -204,12 +239,14 @@ export function cliOptions(options, remote) {
       'mcp_servers.swarm_rcu.bearer_token_env_var="RCU_TOKEN"',
       'mcp_servers.swarm_rcu.required=true',
       'mcp_servers.swarm_rcu.startup_timeout_sec=10',
-      'mcp_servers.swarm_rcu.tool_timeout_sec=50',
+      'mcp_servers.swarm_rcu.tool_timeout_sec=' + (pair.mode === 'task' ? 330 : 50),
       'developer_instructions=' +
         JSON.stringify(
-          pair.mode === 'window'
-            ? windowInstructions(scope)
-            : '用中文回复。只能用 swarm_rcu 操作 demo-' +
+          pair.mode === 'task'
+            ? taskInstructions(scope)
+            : pair.mode === 'window'
+              ? windowInstructions(scope)
+              : '用中文回复。只能用 swarm_rcu 操作 demo-' +
                 pair.session +
                 ' 的 demo-counter。先 identify 核对环境。第一轮用 observe_first=true 申请租约并观察，然后等待。第二轮仅在用户明确要求后才可用原绑定 resume 并重新 observe，最多点击一次加号，核对 receipt 和结果并 release。失败不补点。不要输出凭据。',
         ),

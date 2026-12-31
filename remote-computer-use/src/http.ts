@@ -1,9 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
-import { handleMcp } from './mcp.ts';
+import { handleMcp, routesFor } from './mcp.ts';
 import { Fault } from './errors.ts';
-import { Computer, inputs, type ComputerOptions, type Operation } from './computer.ts';
+import type { DocumentTask } from './task.ts';
+import { Computer, type ComputerOptions, type Operation } from './computer.ts';
 
 export interface HostOptions extends ComputerOptions {
   port: number;
@@ -54,8 +55,12 @@ export async function listen(options: HostOptions) {
   return serve(options, new Computer(options));
 }
 
-export async function serve(options: Pick<HostOptions, 'port' | 'token'>, computer: Endpoint) {
+export async function serve(
+  options: Pick<HostOptions, 'port' | 'token'>,
+  computer: Endpoint | DocumentTask,
+) {
   if (!/^[a-zA-Z0-9_-]{32,128}$/.test(options.token)) throw Error('Invalid computer credential');
+  const routes = routesFor(computer);
   let closing = false;
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -79,13 +84,13 @@ export async function serve(options: Pick<HostOptions, 'port' | 'token'>, comput
       if (req.url === '/mcp') {
         const body = await readJson(req);
         if (closing || caller.signal.aborted) return res.destroy();
-        return await handleMcp(computer, req, res, body, caller.signal);
+        return await handleMcp(routes, req, res, body, caller.signal);
       }
-      const op = req.url?.match(/^\/v1\/([a-z]+)$/)?.[1];
-      if (!op || !Object.hasOwn(inputs, op)) throw new Fault('not_found', 404);
+      const route = routes.get(req.url ?? '');
+      if (!route) throw new Fault('not_found', 404);
       const params = await readJson(req);
       if (closing || caller.signal.aborted) return res.destroy();
-      send(res, 200, await computer.call(op as Operation, params, caller.signal, 'http'));
+      send(res, 200, await route.call(params, caller.signal, 'http'));
     } catch (e) {
       if (e instanceof Fault) return send(res, e.status, { error: e.message });
       send(res, 500, { error: 'internal_error' });

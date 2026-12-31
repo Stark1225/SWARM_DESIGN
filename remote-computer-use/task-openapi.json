@@ -1,0 +1,599 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SWARM_DESIGN Document Task",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:7821"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Empty": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "Submit": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "thread_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "env_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^[A-Za-z0-9.:-]+$"
+          },
+          "kind": {
+            "type": "string",
+            "const": "textedit_sample"
+          }
+        },
+        "required": [
+          "task_id",
+          "thread_id",
+          "env_id",
+          "target",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "Binding": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "thread_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "env_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^[A-Za-z0-9.:-]+$"
+          }
+        },
+        "required": [
+          "task_id",
+          "thread_id",
+          "env_id",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "1"
+          },
+          "kind": {
+            "type": "string",
+            "const": "textedit_sample"
+          },
+          "env_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^[A-Za-z0-9.:-]+$"
+          },
+          "backend": {
+            "type": "string",
+            "const": "macos"
+          },
+          "ttl_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 180000
+          },
+          "input_policy": {
+            "type": "string",
+            "const": "confirm_each"
+          },
+          "max_actions": {
+            "type": "number",
+            "const": 1
+          },
+          "actions": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "const": "set_text"
+              }
+            ],
+            "items": false,
+            "minItems": 1,
+            "maxItems": 1
+          }
+        },
+        "required": [
+          "version",
+          "kind",
+          "env_id",
+          "target",
+          "backend",
+          "ttl_ms",
+          "input_policy",
+          "max_actions",
+          "actions"
+        ],
+        "additionalProperties": false
+      },
+      "Report": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+              },
+              "thread_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+              },
+              "env_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+              },
+              "target": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^[A-Za-z0-9.:-]+$"
+              },
+              "kind": {
+                "type": "string",
+                "const": "textedit_sample"
+              },
+              "expires_at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "const": "passed"
+              },
+              "initial": {
+                "type": "string",
+                "const": "empty"
+              },
+              "receipt": {
+                "type": "string",
+                "const": "applied"
+              },
+              "body": {
+                "type": "string",
+                "const": "matched"
+              },
+              "release": {
+                "type": "string",
+                "const": "released"
+              },
+              "save": {
+                "type": "string",
+                "const": "saved"
+              }
+            },
+            "required": [
+              "task_id",
+              "thread_id",
+              "env_id",
+              "target",
+              "kind",
+              "expires_at",
+              "status",
+              "initial",
+              "receipt",
+              "body",
+              "release",
+              "save"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+              },
+              "thread_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+              },
+              "env_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"
+              },
+              "target": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^[A-Za-z0-9.:-]+$"
+              },
+              "kind": {
+                "type": "string",
+                "const": "textedit_sample"
+              },
+              "expires_at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "preparing",
+                  "awaiting_confirmation",
+                  "running",
+                  "cancelling",
+                  "saving",
+                  "cancelled",
+                  "expired",
+                  "failed",
+                  "rejected",
+                  "unknown",
+                  "unverified"
+                ]
+              },
+              "initial": {
+                "type": "string",
+                "enum": [
+                  "unchecked",
+                  "empty"
+                ]
+              },
+              "receipt": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "applied",
+                  "unknown",
+                  "rejected"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "enum": [
+                  "unchecked",
+                  "matched"
+                ]
+              },
+              "release": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "released",
+                  "revoked"
+                ]
+              },
+              "save": {
+                "type": "string",
+                "enum": [
+                  "unchecked",
+                  "pending",
+                  "changed",
+                  "unavailable"
+                ]
+              },
+              "error": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,64}$"
+              }
+            },
+            "required": [
+              "task_id",
+              "thread_id",
+              "env_id",
+              "target",
+              "kind",
+              "expires_at",
+              "status",
+              "initial",
+              "receipt",
+              "body",
+              "release",
+              "save"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Acknowledgement": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "closed"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Failure": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/v1/tasks/identify": {
+      "post": {
+        "operationId": "swarm_identify",
+        "x-mcp-tool": "swarm_identify",
+        "description": "Identify the authorized Mac TextEdit task. No screenshot or input.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request handled. Only a passed report confirms delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See TASKS.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/submit": {
+      "post": {
+        "operationId": "swarm_submit",
+        "x-mcp-tool": "swarm_submit",
+        "description": "Submit one textedit_sample with a stable task_id and thread_id. Checks a new blank document. Report the result and wait for the user before resuming.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request handled. Only a passed report confirms delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See TASKS.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/resume": {
+      "post": {
+        "operationId": "swarm_resume",
+        "x-mcp-tool": "swarm_resume",
+        "description": "Only after explicit user confirmation. Continue the original task once. Wait for Mac approval, receipt, body readback, release and autosave. Only passed is verified success. Never retry input.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Binding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request handled. Only a passed report confirms delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See TASKS.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/status": {
+      "post": {
+        "operationId": "swarm_status",
+        "x-mcp-tool": "swarm_status",
+        "description": "Read the original task state without input, including after a lost response. Never submit a new task to recover.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Binding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request handled. Only a passed report confirms delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See TASKS.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/cancel": {
+      "post": {
+        "operationId": "swarm_cancel",
+        "x-mcp-tool": "swarm_cancel",
+        "description": "Cancel pending input on the original task. Cannot undo a dispatched edit. Check the result.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Binding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request handled. Only a passed report confirms delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See TASKS.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/finish": {
+      "post": {
+        "operationId": "swarm_finish",
+        "x-mcp-tool": "swarm_finish",
+        "description": "Acknowledge a terminal task after reading its result. Closes the pairing and discards the in-memory report.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Binding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request handled. Only a passed report confirms delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acknowledgement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. See TASKS.md for recovery rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

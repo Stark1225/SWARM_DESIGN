@@ -1,6 +1,7 @@
 import AppKit
 
 enum DriverError: String, Error {
+    case locked = "desktop_locked"
     case targetMissing = "target_unavailable"
     case controlPermission = "accessibility_required"
     case notForeground = "not_foreground"
@@ -86,13 +87,20 @@ struct Driver {
                 try? write(["error": DriverError.targetMissing.rawValue])
             }
             return
-        } else if args.count == 4, ["check-textedit", "textedit"].contains(args[0]),
+        } else if args.count == 4, ["check-textedit", "textedit", "task-progress"].contains(args[0]),
             let pid = pid_t(args[2]), pid > 0, let id = CGWindowID(args[3]), id > 0
         {
             do {
                 let sample = try TextEditSample(args[1])
                 let window = MacWindow(bundleID: TextEditSample.bundle, pid: pid,
                     windowID: id, document: sample)
+                if args[0] == "task-progress" {
+                    guard try await window.documentState() == "matched",
+                        window.selectedApplication?.isActive == true
+                    else { throw DriverError.documentChanged }
+                    TaskProgress.present(for: window)
+                    return
+                }
                 if args[0] == "check-textedit" {
                     try write(["state": try await window.documentState()])
                     return

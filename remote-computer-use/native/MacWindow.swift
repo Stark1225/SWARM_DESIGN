@@ -2,9 +2,17 @@ import AppKit
 import ApplicationServices
 import ScreenCaptureKit
 
+// The login screen and a background user session are not an operator desktop.
+func desktopLocked() -> Bool {
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+        session["kCGSSessionOnConsoleKey"] as? Bool == true else { return true }
+    return session["CGSSessionScreenIsLocked"] as? Bool == true
+}
+
 // TCC checks are passive. Never trigger a system-wide permission prompt from a remote request.
 func permissions() -> Record {
-    ["screen_recording": CGPreflightScreenCaptureAccess(), "accessibility": AXIsProcessTrusted()]
+    ["screen_recording": CGPreflightScreenCaptureAccess(), "accessibility": AXIsProcessTrusted(),
+        "desktop_locked": desktopLocked()]
 }
 
 @MainActor
@@ -49,6 +57,7 @@ final class MacWindow: Desktop {
 
     func target(requireUnique: Bool = false) async throws -> SCWindow {
         guard selectedApplication != nil else { throw DriverError.targetMissing }
+        guard !desktopLocked() else { throw DriverError.locked }
         let windows = try await Self.windows(for: bundleID, includePanels: requireUnique)
         guard
             let window = windows.first(where: {
@@ -262,6 +271,7 @@ final class MacWindow: Desktop {
         }
         if document != nil { _ = try documentState(in: rect, input: element) }
         guard Date().timeIntervalSince1970 * 1000 < expiry else { throw DriverError.expired }
+        guard !desktopLocked() else { throw DriverError.locked }
         return invoke
     }
 

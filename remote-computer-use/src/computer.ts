@@ -68,6 +68,7 @@ export interface ComputerOptions {
   backend: 'demo' | 'macos';
   target?: WindowTarget;
   ttlMs?: number;
+  deadline?: number;
   maxActions?: number;
   approve?: Approve;
   prepareInput?: PrepareInput;
@@ -101,13 +102,16 @@ export class Computer {
   #lease?: Lease;
   #observations = 0;
 
-  constructor(config: ComputerOptions) {
+  readonly #open: () => Desktop;
+
+  constructor(config: ComputerOptions, open?: () => Desktop) {
     checked(name, config.envId);
     const target = config.backend === 'macos' ? checked(targetSchema, config.target) : undefined;
     this.#target = target
       ? [target.bundleId, target.pid, target.windowId].join(':')
       : 'demo-counter';
     this.#config = config;
+    this.#open = open ?? (() => new NativeDesktop(config.backend, target));
     this.#maxActions = checked(
       z.int().min(0).max(100),
       config.maxActions ?? (config.backend === 'demo' ? 1 : 0),
@@ -175,10 +179,7 @@ export class Computer {
         lease.busy = true;
         lease.frame = undefined;
         try {
-          const desktop = (lease.desktop ??= new NativeDesktop(
-            this.#config.backend,
-            this.#config.target,
-          ));
+          const desktop = (lease.desktop ??= this.#open());
           const image = await this.#capture(lease, desktop, caller);
           this.#active(lease.lease_id);
           if (image.target !== this.#target) {
@@ -289,6 +290,7 @@ export class Computer {
         e instanceof Fault &&
         (!dispatched ||
           [
+            'desktop_locked',
             'not_foreground',
             'target_obstructed',
             'window_mismatch',
@@ -320,15 +322,18 @@ export class Computer {
     if (binding.env_id !== this.#config.envId) throw new Fault('wrong_environment');
     if ((binding.target ?? 'demo-counter') !== this.#target) throw new Fault('wrong_target');
     if (this.#lease) throw new Fault('busy');
+    const now = Date.now();
+    const expires_at = Math.min(now + this.#ttl, this.#config.deadline ?? Infinity);
+    if (!(expires_at > now)) throw new Fault('lease_gone', 410);
     const grant = {
       ...binding,
       target: this.#target,
       lease_id: randomUUID(),
-      expires_at: Date.now() + this.#ttl,
+      expires_at,
     };
     const timer = setTimeout(() => {
       if (this.#lease?.lease_id === grant.lease_id) this.revoke();
-    }, this.#ttl).unref();
+    }, expires_at - now).unref();
     this.#lease = {
       ...grant,
       timer,

@@ -1,16 +1,15 @@
 // Explicit opt-in. A real TextEdit instance, only the test's new blank document.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { withNewTextEdit } from './textedit-fixture.mjs';
 import { chmod, mkdir, stat, readFile, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { NativeDesktop } from '../src/native.ts';
 import {
-  startTextEdit,
   createBlankDocument,
   inspectTextEdit,
   sampleText,
-  waitForTextEditSave,
+  waitForDocumentSave,
 } from '../scripts/textedit.mjs';
 import { windowConversation } from './window-conversation.mjs';
 
@@ -37,22 +36,7 @@ async function refused(target, modify, expected) {
 test(
   'offline Codex over SSH reads only the pinned TextEdit file, writes once and verifies autosave after release',
   { timeout: 120000 },
-  async (t) => {
-    const sample = await startTextEdit();
-    const { target, path } = sample;
-    t.after(() => {
-      inspectTextEdit(target);
-      execFileSync(
-        '/usr/bin/swift',
-        [
-          'test/fixture/CloseTextEdit.swift',
-          String(target.pid),
-          String(target.windowId),
-          target.document,
-        ],
-        { timeout: 15000 },
-      );
-    });
+  withNewTextEdit(async (t, { target, path }) => {
     assert.equal(target.bundleId, 'com.apple.TextEdit');
     assert.match(target.document, /^SWARM-[A-F0-9]{12}\.txt$/);
     assert.equal((await stat(path)).mode & 0o077, 0);
@@ -164,7 +148,7 @@ test(
     );
     await refused(target, (action) => action, /document_changed/);
     const started = Date.now();
-    assert.equal(await waitForTextEditSave(target), 'saved');
+    assert.equal(await waitForDocumentSave(target, undefined, 45000), 'saved');
     assert((await readFile(path)).equals(Buffer.from(sampleText)));
     t.diagnostic(
       'TextEdit autosave verified after ' + Math.round((Date.now() - started) / 100) / 10 + ' s.',
@@ -176,5 +160,5 @@ test(
         mode: 0o600,
       });
     }
-  },
+  }),
 );

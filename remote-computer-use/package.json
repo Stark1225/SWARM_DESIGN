@@ -1,6 +1,6 @@
 {
   "name": "swarm-remote-computer-use",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -31,6 +31,8 @@
     "schema": "node scripts/openapi.ts",
     "check": "npm run build && npm run typecheck && node scripts/openapi.ts --check && npm test",
     "pair:windows": "npm run build && node scripts/windows-host.mjs",
+    "test:task:dialogue": "node --test test/task-dialogue.integration.mjs",
+    "test:task": "npm run build && node --test test/task.integration.mjs",
     "test:textedit": "npm run build && node --test test/textedit.integration.mjs",
     "test:windows": "npm run build && node --test test/windows.integration.mjs",
     "test:windows:window": "npm run build && node --test test/windows-window.integration.mjs",

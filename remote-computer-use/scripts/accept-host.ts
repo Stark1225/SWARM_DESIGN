@@ -12,14 +12,17 @@ import {
   type Approve,
   type PrepareInput,
 } from '../src/computer.ts';
+import { DocumentTask, terminalStates, type TaskOptions } from '../src/task.ts';
 import { Fault } from '../src/errors.ts';
 import { targetSchema, type Frame, type WindowTarget } from '../src/native.ts';
 
+type HostEnd = End | 'released' | 'finished' | 'unacknowledged';
 type HostRun = {
   dir?: string;
   port: number;
   ttl: number;
-  mode: 'accept' | 'chat' | 'window';
+  mode: 'accept' | 'chat' | 'window' | 'task';
+  task?: Omit<TaskOptions, 'envId' | 'onFinish' | 'ttlMs' | 'deadline'>;
   window?: {
     target: WindowTarget;
     policy?: 'read_only' | 'confirm_each';
@@ -99,7 +102,16 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     !Number.isInteger(options.ttl) ||
     options.ttl < 1 ||
     options.ttl > 600 ||
-    !['accept', 'chat', 'window'].includes(options.mode) ||
+    !['accept', 'chat', 'window', 'task'].includes(options.mode) ||
+    (options.mode === 'task') !== (options.task !== undefined) ||
+    (options.mode === 'task' &&
+      (!options.task?.target?.document ||
+        !targetSchema.safeParse(options.task.target).success ||
+        typeof options.task.approve !== 'function' ||
+        typeof options.task.inspect !== 'function' ||
+        typeof options.task.saved !== 'function' ||
+        (options.task.prepareInput !== undefined &&
+          typeof options.task.prepareInput !== 'function'))) ||
     (options.mode !== 'accept' && !options.ssh) ||
     (options.mode === 'window') !== (options.window !== undefined)
   )
@@ -128,19 +140,21 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
   )
     throw Error('configuration');
   const window = options.mode === 'window' ? target.data : undefined;
-  const prefix = window
-    ? confirm
-      ? 'Mac-Window-Confirm-'
-      : 'Mac-Window-Read-'
-    : options.ssh
-      ? options.mode === 'chat'
-        ? 'Codex-Chat-'
-        : 'Auto-Check-'
-      : '';
+  const prefix = options.task
+    ? 'Swarm-Task-'
+    : window
+      ? confirm
+        ? 'Mac-Window-Confirm-'
+        : 'Mac-Window-Read-'
+      : options.ssh
+        ? options.mode === 'chat'
+          ? 'Codex-Chat-'
+          : 'Auto-Check-'
+        : '';
   const pair = dir + '/' + prefix + session + '.pair.json';
   const report = dir + '/' + session + '.host.json';
   const expires_at = Date.now() + options.ttl * 1000;
-  const end = Promise.withResolvers<End | 'released'>();
+  const end = Promise.withResolvers<HostEnd>();
   const trial =
     options.mode === 'accept' ? new Acceptance(session, expires_at, end.resolve) : undefined;
   const computer = window
@@ -153,9 +167,26 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
         prepareInput: options.window?.prepareInput,
       })
     : undefined;
+  let retention: NodeJS.Timeout | undefined;
+  const task = options.task
+    ? new DocumentTask({
+        ...options.task,
+        envId: 'task-' + session,
+        deadline: expires_at,
+        ttlMs: Math.min(180000, options.ttl * 1000),
+        onFinish: () => end.resolve('finished'),
+        onUpdate(state) {
+          if ((terminalStates as readonly string[]).includes(state) && !retention) {
+            retention = setTimeout(() => end.resolve('unacknowledged'), 60000).unref();
+          }
+          options.task?.onUpdate?.(state);
+        },
+      })
+    : undefined;
   const host = await serve(
     { port: options.port, token },
-    trial ??
+    task ??
+      trial ??
       chatEndpoint(
         computer ?? new Computer({ envId: 'demo-' + session, backend: 'demo', maxActions: 1 }),
         options,
@@ -169,15 +200,16 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
   options.signal?.addEventListener('abort', cancel, { once: true });
   if (options.signal?.aborted) cancel();
   const timer = setTimeout(() => end.resolve('expired'), expires_at - Date.now());
-  let status: End | 'released' = 'failed';
+  let status: HostEnd = 'failed';
   let created = false;
   try {
     const port = Number(new URL(host.url).port);
-    const info = await computer?.call('identify', {});
+    const info = await (task ?? computer)?.call('identify', {});
     const header = info
       ? {
-          format: 'swarm-windows-v2',
-          mode: 'window',
+          ...(task
+            ? { format: 'swarm-windows-v3', mode: 'task', kind: 'textedit_sample' }
+            : { format: 'swarm-windows-v2', mode: 'window' }),
           ssh: options.ssh,
           target: info.target,
           input_policy: info.input_policy,
@@ -195,16 +227,24 @@ export async function runHost(options: HostRun, ready: (event: Ready) => void | 
     status = await end.promise;
   } finally {
     clearTimeout(timer);
+    clearTimeout(retention);
     process.off('SIGINT', cancel);
     process.off('SIGTERM', cancel);
     process.off('SIGHUP', cancel);
     options.signal?.removeEventListener('abort', cancel);
-    await host.close(status === 'passed' || status === 'cancelled' || status === 'released');
+    await host.close(
+      status === 'passed' ||
+        status === 'cancelled' ||
+        status === 'released' ||
+        status === 'finished' ||
+        status === 'unacknowledged',
+    );
     if (created)
       await unlink(pair).catch((e) => {
         if (e.code !== 'ENOENT') throw e;
       });
   }
+  if (task) return { status, taskResult: task.summary() };
   if (computer) return { status, windowSummary: computer.localSummary() };
   if (!trial) return { status };
   const summary = {

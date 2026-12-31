@@ -1,5 +1,15 @@
 # 版本记录
 
+## [v0.8.0](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.8.0) · 2026-12-31
+
+**接入首个[单文档任务](remote-computer-use/TASKS.md)。** Mac 双击 [5-Swarm-Task.command](remote-computer-use/5-Swarm-Task.command) 或在配对菜单选 `5`。Windows 通过 `2-Mac.cmd` 连接后分两轮提交和确认。Mac 仅允许向新文档写入一次固定测试文字，核对原回执、正文和自动保存后回传结果。对话端确认收取后关闭配对。
+
+- 独立的 [HTTP 契约](remote-computer-use/task-openapi.json) 与六个 MCP 任务工具共用同一份状态。任务端点不提供通用窗口控制、原始租约或截图。增加[分进程调度端示例](remote-computer-use/examples/swarm-task.mjs)。每轮绑定一个任务，断线只查状态，重复接续不会再写。
+- 实测发现文本编辑持续在前台时，自动保存可能超过 45 秒。入口 4 和 5 在释放后显示本机核对进度，不发送保存命令。入口 4 保留 45 秒上限，入口 5 最多等 210 秒。磁盘未核对通过时，任务不能返回 `passed`。锁屏时在创建样本前停止。
+- [Windows 更新包](remote-computer-use/WINDOWS.md)仅覆盖七个文件。已用标准 v0.5.0 至 v0.7.1 的八个旧版 ZIP 在 Mac 上验证升级，逐版核对 65 个文件。原有入口 1 至 4 沿用旧配对格式。
+- 本机通过 87 项基础检查及 30 项集成测试。真实 OpenSSH、离线 Codex CLI 和系统文本编辑完成单次写入、辅助功能回读、释放、18 字节 UTF-8 磁盘核对、结果回传与配对清理。另用隔离模拟桌面验证两个 CLI 进程和两次 SSH 连接接续同一会话，未调用在线模型。
+- **未验证范围**　入口 5 待实体 Windows 与 Mac 双机验收。本机真实窗口测试使用只允许自建样本的测试审批函数。锁屏前已通过两个文档入口，增加锁屏预检后验证了锁屏拦截，尚未重新跑解锁状态下的真实窗口测试。当前仅支持单个固定模板，不持久化任务或队列。
+
 ## [v0.7.1](https://github.com/Stark1225/SWARM_DESIGN/tree/v0.7.1) · 2026-12-31
 
 **Windows 到 Mac 的系统文本编辑双机验收通过。** 本轮使用 Mac v0.7.0。Windows 上的 Codex 首轮只观察并保留任务，第二轮核对同一份空白文档，执行一次 `set_text`。Windows 报告原回执为 `applied`，新截图中的正文为“SWARM 文档测试”，未点击、手动保存、切窗或补发。Mac 独立回读到相同正文，随后确认本轮配对文件已清理、监听已关闭，自动保存的文件为 18 字节 UTF-8，无额外换行。

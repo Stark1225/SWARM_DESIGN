@@ -2,7 +2,14 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { inputs, type Operation } from '../src/computer.ts';
 import { frame } from '../src/native.ts';
-import { descriptions } from '../src/mcp.ts';
+import {
+  taskInputs,
+  taskIdentity,
+  taskAcknowledgement,
+  taskReport,
+  type TaskOperation,
+} from '../src/task.ts';
+import { descriptions, taskDescriptions } from '../src/mcp.ts';
 
 const receipt = z.strictObject({
   action_id: inputs.act.shape.action_id,
@@ -71,9 +78,69 @@ const document = {
   components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },
   paths,
 };
-const output = new URL('../openapi.json', import.meta.url);
-const serialized = JSON.stringify(document, null, 2) + '\n';
-if (process.argv.includes('--check')) {
-  if ((await readFile(output, 'utf8')) !== serialized)
-    throw Error('openapi.json 已过期，请执行 npm run schema。');
-} else await writeFile(output, serialized);
+const taskSchemas = {
+  Empty: taskInputs.identify,
+  Submit: taskInputs.submit,
+  Binding: taskInputs.status,
+  Identity: taskIdentity,
+  Report: taskReport,
+  Acknowledgement: taskAcknowledgement,
+  Failure: z.strictObject({ error: z.string() }),
+};
+function reference(name: keyof typeof taskSchemas) {
+  return { 'application/json': { schema: { $ref: '#/components/schemas/' + name } } };
+}
+const taskDocument = {
+  ...document,
+  info: { title: 'SWARM_DESIGN Document Task', version: '1.0.0' },
+  components: {
+    ...document.components,
+    schemas: Object.fromEntries(
+      Object.entries(taskSchemas).map(([key, value]) => [
+        key,
+        content(value)['application/json'].schema,
+      ]),
+    ),
+  },
+  paths: Object.fromEntries(
+    (Object.keys(taskInputs) as TaskOperation[]).map((op) => [
+      '/v1/tasks/' + op,
+      {
+        post: {
+          operationId: 'swarm_' + op,
+          'x-mcp-tool': 'swarm_' + op,
+          description: taskDescriptions[op],
+          requestBody: {
+            required: true,
+            content: reference(
+              op === 'identify' ? 'Empty' : op === 'submit' ? 'Submit' : 'Binding',
+            ),
+          },
+          responses: {
+            '200': {
+              description: 'Request handled. Only a passed report confirms delivery.',
+              content: reference(
+                op === 'identify' ? 'Identity' : op === 'finish' ? 'Acknowledgement' : 'Report',
+              ),
+            },
+            default: {
+              description: 'Request failed. See TASKS.md for recovery rules.',
+              content: reference('Failure'),
+            },
+          },
+        },
+      },
+    ]),
+  ),
+};
+for (const [name, spec] of Object.entries({
+  'openapi.json': document,
+  'task-openapi.json': taskDocument,
+})) {
+  const output = new URL('../' + name, import.meta.url);
+  const serialized = JSON.stringify(spec, null, 2) + '\n';
+  if (process.argv.includes('--check')) {
+    if ((await readFile(output, 'utf8')) !== serialized)
+      throw Error(name + ' 已过期，请执行 npm run schema。');
+  } else await writeFile(output, serialized);
+}

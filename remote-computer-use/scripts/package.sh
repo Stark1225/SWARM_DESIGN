@@ -22,6 +22,8 @@ client_readme="# SWARM_DESIGN · CLI 对接包 $label
 
 [接口约定](CONTRACT.md) · [OpenAPI](openapi.json) · [Codex 配置片段](examples/codex.toml)
 
+[单文档任务](TASKS.md) · [任务接口](task-openapi.json) · [分轮调用示例](examples/swarm-task.mjs)
+
 来源为 [SWARM_DESIGN](https://github.com/Stark1225/SWARM_DESIGN/tree/$commit/remote-computer-use)。包内不含任何访问凭据，配置后的 .local 目录只留在本机。"
 # An explicit allowlist keeps private configuration and build products out of the client kit.
 guide=$(git show "$commit:$component/ACCEPTANCE.md")
@@ -33,6 +35,7 @@ git archive --format=zip --prefix=swarm-rcu-client/ -o "$out/$client_name" \
   --mtime="$mtime" \
   --add-virtual-file="swarm-rcu-client/README.md:$client_readme" \
   "$commit:$component" .gitignore ACCEPTANCE.md CONNECT.md CONTRACT.md openapi.json \
+  TASKS.md task-openapi.json examples/swarm-task.mjs \
   examples/accept.mjs examples/accept-link.mjs \
   examples/ssh_config.example examples/client.env.example examples/tunnel.sh \
   examples/preflight.mjs examples/smoke.mjs examples/two-turn.mjs examples/codex.toml

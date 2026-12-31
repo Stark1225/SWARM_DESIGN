@@ -10,8 +10,11 @@ export function check(value, code = 'unexpected_response') {
   if (!value) throw new CheckError(code);
 }
 const version = '2025-11-25';
-const required = ['identify', 'acquire', 'observe', 'resume', 'act', 'receipt', 'release'];
+const desktopOperations = ['identify', 'acquire', 'observe', 'resume', 'act', 'receipt', 'release'];
 const allowedErrors = new Set([
+  'task_closed',
+  'task_pending',
+  'task_missing',
   'unauthorized',
   'acceptance_scope',
   'busy',
@@ -81,9 +84,23 @@ export async function connect(alias, port, pair, signal) {
 }
 
 export function createLink({ pair, port, signal, close, alive }) {
+  const task = pair.mode === 'task';
+  const required = task
+    ? ['identify', 'submit', 'resume', 'status', 'cancel', 'finish']
+    : desktopOperations;
+  const prefix = task ? 'swarm_' : 'rcu_';
   async function post(path, body, options = {}) {
     check(alive(), 'connection_lost');
-    const timeout = AbortSignal.timeout(options.cleanup ? 1800 : 15000);
+    const timeout = AbortSignal.timeout(
+      options.cleanup
+        ? 1800
+        : task &&
+            (path === '/v1/tasks/resume' ||
+              path === '/v1/tasks/cancel' ||
+              ['swarm_resume', 'swarm_cancel'].includes(body?.params?.name))
+          ? 330000
+          : 15000,
+    );
     const req = request({
       method: 'POST',
       hostname: '127.0.0.1',
@@ -145,15 +162,16 @@ export function createLink({ pair, port, signal, close, alive }) {
     const { tools } = await rpc('tools/list', {});
     check(
       Array.isArray(tools) &&
-        required.every((name) => tools.some((tool) => tool.name === 'rcu_' + name)),
+        (!task || tools.length === required.length) &&
+        required.every((name) => tools.some((tool) => tool.name === prefix + name)),
       'mcp_tools',
     );
   }
   async function tool(op, params = {}) {
-    const result = await rpc('tools/call', { name: 'rcu_' + op, arguments: params });
+    const result = await rpc('tools/call', { name: prefix + op, arguments: params });
     const data = result.structuredContent;
     check(
-      !result.isError && data && !data.error,
+      !result.isError && data && (task || !data.error),
       allowedErrors.has(data?.error) ? data.error : 'tool_failed',
     );
     if (op === 'observe') {
@@ -168,6 +186,6 @@ export function createLink({ pair, port, signal, close, alive }) {
     close,
     initialize,
     tool,
-    http: (op, params = {}, options) => post('/v1/' + op, params, options),
+    http: (op, params = {}, options) => post((task ? '/v1/tasks/' : '/v1/') + op, params, options),
   };
 }

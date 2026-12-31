@@ -12,6 +12,7 @@ export async function connectCodex(
   t: TestContext,
   { url, token }: { url: string; token: string },
   configArgs?: string[],
+  profile: 'rcu' | 'swarm' = 'rcu',
 ) {
   const home = await mkdtemp(join(tmpdir(), 'swarm-codex-'));
   if (!configArgs)
@@ -80,20 +81,32 @@ export async function connectCodex(
   assert(remote, 'server not discovered');
   const tools = Object.keys(remote.tools).sort();
   t.diagnostic('Discovered ' + tools.join(', '));
-  assert.deepEqual(tools, [
-    'rcu_acquire',
-    'rcu_act',
-    'rcu_identify',
-    'rcu_observe',
-    'rcu_receipt',
-    'rcu_release',
-    'rcu_resume',
-  ]);
+  assert.deepEqual(
+    tools,
+    profile === 'swarm'
+      ? [
+          'swarm_cancel',
+          'swarm_finish',
+          'swarm_identify',
+          'swarm_resume',
+          'swarm_status',
+          'swarm_submit',
+        ]
+      : [
+          'rcu_acquire',
+          'rcu_act',
+          'rcu_identify',
+          'rcu_observe',
+          'rcu_receipt',
+          'rcu_release',
+          'rcu_resume',
+        ],
+  );
   async function invoke(tool: string, args: object = {}) {
     const result = await rpc('mcpServer/tool/call', {
       threadId,
       server: 'swarm_rcu',
-      tool: 'rcu_' + tool,
+      tool: profile + '_' + tool,
       arguments: args,
     });
     const data = result.structuredContent;

@@ -1,6 +1,8 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+
+import { targetSchema } from '../src/native.ts';
 
 const driver = fileURLToPath(new URL('../.build/rcu-driver', import.meta.url));
 const env = { PATH: '/usr/bin:/bin' };
@@ -69,4 +71,30 @@ export async function approveWindow(intent, signal, png) {
   // Let the panel leave the window list before the driver re-checks focus and pixels.
   await delay(160);
   return !signal.aborted;
+}
+
+// Local-only progress UI after release. It has no action channel. The Mac driver
+// checks the exact sample and foreground again before presenting its own window.
+export function startSaveProgress(target) {
+  const parsed = targetSchema.safeParse(target);
+  if (!parsed.success || !parsed.data.document) throw Error('document_scope');
+  const { document, pid, windowId } = parsed.data;
+  const child = spawn(driver, ['task-progress', document, String(pid), String(windowId)], {
+    env,
+    stdio: ['pipe', 'ignore', 'ignore'],
+    timeout: 212000,
+  });
+  child.stdin.on('error', () => {});
+  child.on('error', () => {});
+  const exit = new Promise((resolve) => child.once('close', resolve));
+  return async () => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    child.stdin.end();
+    const timer = setTimeout(() => child.kill(), 1000);
+    try {
+      await exit;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 }

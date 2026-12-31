@@ -6,9 +6,10 @@ import { lstat, mkdir, open, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { targetSchema } from '../src/native.ts';
-import { operatorCommand } from './operator.mjs';
+import { operatorCommand, startSaveProgress } from './operator.mjs';
 
-export const sampleText = 'SWARM 文档测试';
+import { sampleText } from '../src/task.ts';
+export { sampleText };
 const local = fileURLToPath(new URL('../.local', import.meta.url));
 const folder = join(local, 'textedit');
 
@@ -30,6 +31,7 @@ export async function createBlankDocument() {
 }
 
 export async function startTextEdit() {
+  if (operatorCommand('doctor').desktop_locked) throw Error('desktop_locked');
   const path = await createBlankDocument();
   const document = basename(path);
   const opened = operatorCommand('open-textedit', document);
@@ -70,15 +72,35 @@ async function savedState(document) {
   }
 }
 
-// TextEdit owns autosave. Only inspect the private sample after the network listener closes.
-export async function waitForTextEditSave(target, timeoutMs = 45000) {
+// TextEdit owns autosave. Inspect only the private sample after releasing the input lease.
+export function waitForTextEditSave(target, timeoutMs = 45000) {
+  return verifySave(target, Math.min(45000, Math.max(0, timeoutMs)));
+}
+
+// TextEdit can defer autosave well beyond a minute. Never send Save or retry a write.
+export async function waitForDocumentSave(target, signal, timeoutMs = 210000) {
+  if (signal?.aborted) return 'unavailable';
+  const close = startSaveProgress(target);
+  try {
+    return await verifySave(target, Math.min(210000, Math.max(0, timeoutMs)), signal);
+  } finally {
+    await close();
+  }
+}
+
+async function verifySave(target, timeoutMs, signal) {
   const { document } = targetSchema.parse(target);
   if (!document) throw Error('document_changed');
-  const end = performance.now() + Math.min(45000, Math.max(0, timeoutMs));
+  const end = performance.now() + timeoutMs;
   for (;;) {
+    if (signal?.aborted) return 'unavailable';
     const state = await savedState(document).catch(() => 'unavailable');
     const remaining = end - performance.now();
     if (state !== 'pending' || !(remaining > 0)) return state;
-    await delay(Math.min(400, remaining));
+    try {
+      await delay(Math.min(400, remaining), undefined, { signal });
+    } catch {
+      return 'unavailable';
+    }
   }
 }

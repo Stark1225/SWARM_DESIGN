@@ -1,8 +1,8 @@
-SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.7.1
+SWARM_DESIGN  |  Windows 10 / 11 x64  |  Codex CLI 便携版 v0.8.0
 
-Windows v0.6.x 和 v0.7.0 可继续使用原有 2-Mac.cmd，直接与 Mac v0.7.1 配对。
-已有标准 v0.5.x 时，关闭旧启动器，把六文件更新包直接解压到同时有 2-Mac.cmd 和 runtime 的目录。
-覆盖同名文件，双击 3-Check.cmd 检查 v0.6.0。旧版不认识 Mac-Window 配对文件。
+新功能“SWARM 文档任务”需要两端 v0.8.0。原 v0.6.x 和 v0.7.x 仍能使用模式 1 至 4。
+标准 v0.5.0 至 v0.7.1 用户可关闭旧启动器，把七文件更新包直接解压到同时有 2-Mac.cmd 和 runtime 的目录。
+覆盖同名文件并合并文件夹，保留运行程序。双击 3-Check.cmd 核对 v0.8.0。
 
 完整包请在资源管理器里选择“全部解压”。建议放在当前用户的本地目录，如文档中的 SWARM-CLI。
 请从解压后的文件夹运行。包内已带 Codex CLI、Node.js 和中文启动器，无需安装 npm、Git 或 WSL。
@@ -25,7 +25,7 @@ Windows v0.6.x 和 v0.7.0 可继续使用原有 2-Mac.cmd，直接与 Mac v0.7.1
 
   1. 确保两台电脑处于同一可信内网。Mac 需允许该账户使用 SSH 远程登录。
      Windows 需有系统的 OpenSSH 客户端。缺少时从“设置 → 可选功能”添加 OpenSSH 客户端。
-  2. Mac 端双击 Pair-Windows.command。模式 3 为真实应用单窗口，详见第四节。
+  2. Mac 端双击 Pair-Windows.command。模式 3 为单窗口，模式 4 为文本编辑，模式 5 为 SWARM 文档任务。
      使用隔离计数器时可双击 2-Codex-Chat.command，直接进入计数器对话。
      也可以在配对菜单第一屏选 1 三轮验收或 2 计数器中文对话。
      只有一个内网地址时自动选取。确认获准的 Mac 短用户名，按回车使用当前账户。保持窗口打开。
@@ -83,10 +83,24 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
        不点击、不保存、不切窗、不补发。若不符、被拒或结果不明就停止输入，最后释放任务。”
   3. Mac 核对文件、红圈和待写文字后批准一次。只允许这一次确认。
      检查新画面和 applied 回执，释放任务。Mac 应显示写入 1 次、点击 0 次、回执查询 1/1。
-     共享结束后最多等 45 秒核对自动保存。若未确认，请检查 Mac 上的原文档，不要再次写入。
+     共享结束后 Mac 可显示本机核对进度，最多等 45 秒核对自动保存。若未确认，请检查 Mac 上的原文档，不要再次写入。
      用完后删除 Windows 配对副本。
 
-六　自检、更新与退出
+六　让 SWARM 下发并验收文档任务
+
+  1. 保持 Mac 桌面已解锁，双击 5-Swarm-Task.command，或在配对菜单选 5，核对后输入 Y，打开全新的空白测试文档。
+  2. 私下传到 Windows 的文件名应以 Swarm-Task- 开头。Mac 保持配对终端打开，切回新文档。
+  3. Windows 双击 2-Mac.cmd，拖入文件并输入本轮校验码。核对“SWARM 文档任务”、账户与目标再确认。
+     按系统 SSH 提示登录。此模式提供 6 个任务工具，只回传状态，截图和文件保留在 Mac。
+  4. 第一轮说“提交 SWARM 文档任务，只检查空白，等我确认。”
+     收到 awaiting_confirmation 和 initial=empty 后，在三分钟内回到同一对话。
+     第二轮说“继续原任务，写入指定文字，验收并关闭。”
+  5. Mac 核对新文档、红圈位置及“SWARM 文档测试”，只批准一次。释放后会显示本机保存进度。
+     先等自动保存，最长 3 分 30 秒。最终状态应为 passed，回执 applied，正文 matched，释放 released，
+     保存 saved，确认收取后为 closed。断线只查原任务状态，结果不明时在 Mac 核对，切勿再次写入。
+     结束后 Windows 输入 /exit 并删除本轮的配对文件副本。
+
+七　自检、更新与退出
 
 双击 3-Check.cmd 核对包内文件、程序版本与 SSH 客户端。自检不登录、不访问 Mac、不调用模型。
 如果安全软件拦截，请核对压缩包 SHA-256 和来源，保留系统防护。不要单独拖出 exe 或 cmd 使用。
@@ -95,5 +109,5 @@ SSH 登录与临时计数器权限相互独立。按需在 Mac 关闭远程登�
 请不要转发 %LOCALAPPDATA%\SWARM_DESIGN 目录。只可分发最初的 ZIP。
 
 构建来源和版本见 bundle.json。随附软件的许可与声明见 licenses 和运行程序的 voice 目录。
-使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.7.1/remote-computer-use/WINDOWS.md
+使用说明  https://github.com/Stark1225/SWARM_DESIGN/blob/v0.8.0/remote-computer-use/WINDOWS.md
 Codex CLI  https://learn.chatgpt.com/docs/cli

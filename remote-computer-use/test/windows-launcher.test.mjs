@@ -192,3 +192,61 @@ test('TextEdit shortcut pins a fresh file only with Mac consent and never calls 
   assert.match(confirm.prompts.at(-1), /保存/);
   await assert.rejects(choose([], false), /textedit_accessibility/);
 });
+
+test('mode 5 and its shortcut require a new local decision for the bounded task before creating any sample', async () => {
+  const menu = await select(['５', '']);
+  const direct = await select([''], undefined, 'task');
+  assert.equal(menu.selected.mode, 'task');
+  assert.match(menu.prompts[0], /5.*SWARM 文档任务/);
+  assert.deepEqual(menu.selected, direct.selected);
+  const { chooseTask } = await import('../scripts/windows-host.mjs');
+  const permissions = { screen_recording: true, accessibility: true };
+  const answer = async (question) => {
+    assert.match(question, /SWARM 文档测试/);
+    assert.match(question, /不.*截图/);
+    assert.match(question, /一次/);
+    return 'y';
+  };
+  assert.deepEqual(await chooseTask({ answer, permissions }), {
+    source: 'task',
+    policy: 'confirm_each',
+  });
+  for (const refusal of ['', '0', '1', 'yes', 'N'])
+    assert.equal(await chooseTask({ answer: async () => refusal, permissions }), undefined);
+  for (const key of Object.keys(permissions))
+    await assert.rejects(
+      chooseTask({ answer, permissions: { ...permissions, [key]: false } }),
+      new RegExp(key + '_required'),
+    );
+});
+
+test('a locked Mac cannot enter either document mode or create a sample', async () => {
+  const { chooseTask, chooseWindow } = await import('../scripts/windows-host.mjs');
+  const permissions = { screen_recording: true, accessibility: true, desktop_locked: true };
+  const answer = async () => assert.fail('must stop before asking for approval');
+  await assert.rejects(chooseTask({ answer, permissions }), /desktop_locked/);
+  await assert.rejects(chooseWindow({ answer, permissions, textEdit: true }), /desktop_locked/);
+});
+
+test('the Mac distinguishes result collection from an unacknowledged timeout and omits binding data', async () => {
+  const { formatTaskSummary } = await import('../scripts/windows-host.mjs');
+  const result = {
+    status: 'passed',
+    initial: 'empty',
+    receipt: 'applied',
+    body: 'matched',
+    release: 'released',
+    save: 'saved',
+    thread_id: 'private-thread',
+    target: 'private-target',
+    token: 'private-value',
+  };
+  const acknowledged = formatTaskSummary('finished', result);
+  const timedOut = formatTaskSummary('unacknowledged', result);
+  assert.match(acknowledged, /对话端已确认收取/);
+  assert.match(timedOut, /未收到.*确认/);
+  for (const summary of [acknowledged, timedOut]) {
+    assert.match(summary, /passed.*empty.*applied.*matched.*released.*saved/s);
+    assert.doesNotMatch(summary, /private/);
+  }
+});

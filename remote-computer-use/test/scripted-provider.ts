@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 
+type DocumentBinding = { task_id: string; thread_id: string; env_id: string; target: string };
 type Item = {
   type: string;
   role?: string;
@@ -13,9 +14,9 @@ type Item = {
 
 // Each response is derived from what the CLI actually sent, without retaining a transcript.
 // The second CLI process must restore the lease, first observation and first answer itself.
-function next(input: Item[], enabled: string[]) {
+function next(input: Item[], enabled: string[], document?: DocumentBinding) {
   function call(name: string, args: object) {
-    const tool = 'rcu_' + name;
+    const tool = (document ? 'swarm_' : 'rcu_') + name;
     assert(enabled.includes(tool), 'Not enabled: ' + tool);
     return {
       type: 'function_call',
@@ -42,6 +43,27 @@ function next(input: Item[], enabled: string[]) {
     });
   const [info, grant, first, , fresh, act, , last] = replies;
   const previous = input.find((v) => v.role === 'assistant');
+  if (document) {
+    if (!info) return call('identify', {});
+    assert.equal(info.env_id, document.env_id);
+    assert.equal(info.target, document.target);
+    assert.equal(info.kind, 'textedit_sample');
+    if (!grant) return call('submit', { ...document, kind: info.kind });
+    assert.equal(grant.status, 'awaiting_confirmation');
+    assert.equal(grant.initial, 'empty');
+    if (!enabled.includes('swarm_resume')) return answer(grant);
+    assert(previous?.content?.[0]?.text, 'The first turn was not restored');
+    assert.deepEqual(JSON.parse(previous.content[0].text), grant);
+    const { task_id, thread_id, env_id, target } = grant;
+    const restored = { task_id, thread_id, env_id, target };
+    assert.deepEqual(restored, document);
+    if (replies.length === 2) return call('resume', restored);
+    assert.equal(first.status, 'passed');
+    if (replies.length === 3) return call('status', restored);
+    assert.equal(replies.length, 4);
+    assert.deepEqual(replies[3], first);
+    return answer(first);
+  }
   const second = enabled.includes('rcu_resume');
   assert.equal(enabled.includes('rcu_act'), second);
   if (second) {
@@ -85,7 +107,7 @@ function next(input: Item[], enabled: string[]) {
   }
 }
 
-export async function scriptedProvider(t: TestContext, token: string) {
+export async function scriptedProvider(t: TestContext, token: string, document?: DocumentBinding) {
   let failure: unknown;
   const server = createServer(async (req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/responses') {
@@ -97,11 +119,13 @@ export async function scriptedProvider(t: TestContext, token: string) {
       for await (const chunk of req) chunks.push(chunk);
       const payload = Buffer.concat(chunks).toString();
       assert(!payload.includes(token) && !req.headers.authorization, 'Unexpected credentials');
+      if (document) assert(!/png_base64|lease_id|frame_id|SWARM-[A-F0-9]{12}/.test(payload));
       const body = JSON.parse(payload);
       const tools = body.tools.find((v: { name: string }) => v.name === 'mcp__swarm_rcu');
       const item = next(
         body.input,
         tools.tools.map((v: { name: string }) => v.name),
+        document,
       );
       const id = 'resp_' + randomUUID();
       res.writeHead(200, { 'content-type': 'text/event-stream' });

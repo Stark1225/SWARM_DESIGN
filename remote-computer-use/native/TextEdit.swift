@@ -40,6 +40,7 @@ struct TextEditSample {
     }
 
     func open() async throws -> Record {
+        guard !desktopLocked() else { throw DriverError.locked }
         guard CGPreflightScreenCaptureAccess() else { throw DriverError.capturePermission }
         guard AXIsProcessTrusted() else { throw DriverError.controlPermission }
         try verifyFile(blank: true)

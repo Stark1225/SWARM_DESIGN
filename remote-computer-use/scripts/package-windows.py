@@ -86,15 +86,16 @@ def check_program(header, name):
 
 
 def build_patch(archive, files, out, version, mtime):
-    # v0.5.0 through v0.5.2 share precisely this set of remaining files.
+    # v0.5.0 through v0.7.1 share precisely this set of remaining files.
     # Never ship a delta that would silently keep different runtimes or code.
     changed = ['0-README.txt', 'bundle.json', 'windows/start.mjs',
-               'windows/connection.mjs', 'windows/portable.mjs', 'examples/accept.mjs']
+               'windows/connection.mjs', 'windows/portable.mjs', 'examples/accept.mjs',
+               'examples/accept-link.mjs']
     retained = {k: v for k, v in files.items() if k not in changed}
     digest_list = hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
-    if digest_list != 'e2ad3cb1b321b5ae9522da7b9711e1e853d5a3346869bb06e396a18817c626ad':
-        raise SystemExit('The patch would leave files inconsistent with v0.5.x')
-    patch = archive.parent / f'SWARM_DESIGN-Windows-Update-v0.5.x-to-{version}.zip'
+    if digest_list != '79e19fe5951fadde56b275613f417d123bf0ba4067e3fd506679c1f21bf347a1':
+        raise SystemExit('The patch would leave files inconsistent with v0.5.0 through v0.7.1')
+    patch = archive.parent / f'SWARM_DESIGN-Windows-Update-v0.5-v0.7-to-{version}.zip'
     with zipfile.ZipFile(archive) as source, zipfile.ZipFile(patch, 'w') as delta:
         for name in changed:
             info = zipfile.ZipInfo(name, mtime)
@@ -200,7 +201,7 @@ def main():
             layout = json.loads(check.read('SWARM-CLI/runtime/codex/codex-package.json'))
             if layout['target'] != TARGET or layout['version'] != CODEX or layout['entrypoint'] != 'bin/codex.exe':
                 raise SystemExit('Unexpected platform or version')
-        if version == 'v0.6.0':
+        if version == 'v0.8.0':
             build_patch(build, files, out, version, mtime)
         line = digest(build) + '  ' + filename + '\n'
         build.replace(archive)
